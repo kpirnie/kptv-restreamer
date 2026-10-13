@@ -217,7 +217,9 @@ class StreamService:
         for stream_idx, stream in enumerate(target_streams):
             source_id = stream.source_id
             
-            if not await self.connection_manager.can_acquire_connection(source_id):
+            # if it's already cached and healthy we can share it, otherwise make sure we can open a new connection
+            if not self.stream_cache.has_active_stream(stream_name) and \
+               not await self.connection_manager.can_acquire_connection(source_id):
                 logger.debug(f"Source {source_id} at connection limit, trying next")
                 continue
             

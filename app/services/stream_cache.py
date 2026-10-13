@@ -466,7 +466,22 @@ class StreamCache:
         
         # just return the stream name
         return stream_name
-    
+
+    """
+    Check if a stream is already cached and healthy
+    Lets callers share an existing upstream without needing a new connection slot.
+
+    @param stream_name: str Name of the stream
+    @return bool: True if an active, error-free cached stream exists
+    """
+    def has_active_stream(self, stream_name: str) -> bool:
+
+        # grab the cached stream if we have one
+        cached_stream = self.active_streams.get(self._get_cache_key(stream_name, ""))
+
+        # return if it's active and there's no connection error
+        return cached_stream is not None and cached_stream.is_active and not cached_stream.connection_error
+
     """
     Get existing cached stream or create new one
     Returns cached stream if available, otherwise creates and caches new stream.
