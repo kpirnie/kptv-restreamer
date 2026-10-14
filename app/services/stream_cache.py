@@ -36,8 +36,7 @@ class StreamBuffer:
         # setup the internals
         self.buffer = deque(maxlen=max_buffer_size)
         self.consumers: Set[int] = set()
-        self.lock = asyncio.Lock()
-        self.new_data_event = asyncio.Event()
+        self.condition = asyncio.Condition()
         self.buffer_position = 0
         self.is_active = True
 
@@ -50,13 +49,13 @@ class StreamBuffer:
     """
     async def add_chunk(self, chunk: bytes):
         
-        # make sure we have a lock
-        async with self.lock:
+        # make sure we have the condition lock
+        async with self.condition:
 
-            # append the chunk to the bffer, set the buffer position and mark the event
+            # append the chunk to the buffer, bump the position, and wake the consumers
             self.buffer.append((self.buffer_position, chunk))
             self.buffer_position += 1
-            self.new_data_event.set()
+            self.condition.notify_all()
     
     """
     Mark stream as ended
@@ -66,12 +65,12 @@ class StreamBuffer:
     """
     async def end_stream(self):
         
-        # check the lock
-        async with self.lock:
+        # make sure we have the condition lock
+        async with self.condition:
 
-            # end the stream and mark the event
+            # end the stream and wake the consumers
             self.is_active = False
-            self.new_data_event.set()
+            self.condition.notify_all()
     
     """
     Register a new consumer
@@ -124,49 +123,36 @@ class StreamBuffer:
         # setup the current consumer/client position
         current_position = start_position
         
-        # tru to consume the stream from a specific position
+        # try to consume the stream from a specific position
         try:
 
             # while we're looping...
             while True:
 
-                # setup the chunks to hold
-                chunks_to_yield = []
-                
-                # make sure we have a lock
-                async with self.lock:
+                # make sure we have the condition lock
+                async with self.condition:
 
-                    # for each chunk position in the buffer, append a new chunk to it
-                    for pos, chunk in self.buffer:
-                        if pos >= current_position:
-                            chunks_to_yield.append((pos, chunk))
-                    
-                    # make sure we have a chunk to be utilized...
-                    if chunks_to_yield:
-                        current_position = chunks_to_yield[-1][0] + 1
-                    
-                    # is we're not active and have no chunks
-                    if not self.is_active and not chunks_to_yield:
+                    # wait until there's new data or the stream has ended
+                    while current_position >= self.buffer_position and self.is_active:
+                        await self.condition.wait()
+
+                    # caught up and the stream is done, so we're finished
+                    if current_position >= self.buffer_position:
                         break
-                
-                # return each chunk if we have it
-                for _, chunk in chunks_to_yield:
+
+                    # if we fell behind the oldest buffered chunk, skip ahead to it
+                    oldest_position = self.buffer_position - len(self.buffer)
+                    if current_position < oldest_position:
+                        current_position = oldest_position
+
+                    # grab just the chunks we haven't seen yet from the end of the buffer
+                    count = self.buffer_position - current_position
+                    chunks_to_yield = [self.buffer[i][1] for i in range(-count, 0)]
+                    current_position = self.buffer_position
+
+                # return each chunk
+                for chunk in chunks_to_yield:
                     yield chunk
-                
-                # if we don't have anymore
-                if not chunks_to_yield:
-
-                    # clear the event
-                    self.new_data_event.clear()
-
-                    # give it a little bit if we're active still
-                    try:
-                        await asyncio.wait_for(self.new_data_event.wait(), timeout=30)
-
-                    # timeout!
-                    except asyncio.TimeoutError:
-                        if not self.is_active:
-                            break
 
         # end the chunking and dump the consumer/client
         finally:
