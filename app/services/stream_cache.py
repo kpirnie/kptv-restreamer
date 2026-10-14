@@ -145,14 +145,14 @@ class StreamBuffer:
                     if current_position < oldest_position:
                         current_position = oldest_position
 
-                    # grab just the chunks we haven't seen yet from the end of the buffer
-                    count = self.buffer_position - current_position
-                    chunks_to_yield = [self.buffer[i][1] for i in range(-count, 0)]
-                    current_position = self.buffer_position
+                    # grab up to 64 unseen chunks starting at our position
+                    start_index = current_position - oldest_position
+                    count = min(self.buffer_position - current_position, 64)
+                    chunks_to_yield = [self.buffer[start_index + i][1] for i in range(count)]
+                    current_position += count
 
-                # return each chunk
-                for chunk in chunks_to_yield:
-                    yield chunk
+                # return everything we grabbed as a single write
+                yield chunks_to_yield[0] if len(chunks_to_yield) == 1 else b"".join(chunks_to_yield)
 
         # end the chunking and dump the consumer/client
         finally:
