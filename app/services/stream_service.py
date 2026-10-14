@@ -244,7 +244,8 @@ class StreamService:
                     nonlocal current_stream_idx
                     
                     try:
-                        start_pos = cached_stream.buffer.buffer_position
+                        # start a little behind the live edge so the client gets a startup burst
+                        start_pos = max(0, cached_stream.buffer.buffer_position - 64)
                         chunk_count = 0
                         error_count = 0
                         max_errors = 3
