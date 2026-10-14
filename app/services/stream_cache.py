@@ -188,6 +188,7 @@ class CachedStream:
         self._next_consumer_id = 0
         self._lock = asyncio.Lock()
         self.fallback_sources: list = []
+        self.connection_held = False
     
     """
     Get unique consumer ID
@@ -395,7 +396,10 @@ class StreamCache:
         
         # end the cached stream and release the connection(s)
         await cached_stream.buffer.end_stream()
-        await self.connection_manager.release_connection(cached_stream.source_id)
+        # release the connection only if the source task didn't already
+        if cached_stream.connection_held:
+            cached_stream.connection_held = False
+            await self.connection_manager.release_connection(cached_stream.source_id)
     
     """
     Generate cache key for a stream - key by name only
@@ -482,6 +486,7 @@ class StreamCache:
             connection_acquired = await self.connection_manager.acquire_connection(source_id)
             if not connection_acquired:
                 raise Exception(f"Failed to acquire connection for source {source_id}")
+            cached_stream.connection_held = True
             
             # fire up a task to stream the stream
             cached_stream.source_task = asyncio.create_task(
@@ -558,6 +563,7 @@ class StreamCache:
                 
                 # setup the chunk count
                 chunk_count = 0
+                no_consumers = False
 
                 # for each chunk in an 32k iteration
                 async for chunk in resp.content.iter_chunked(32768):
@@ -577,10 +583,20 @@ class StreamCache:
                     # if the consumer/client is low chunked, just log it and dump out
                     if not cached_stream.buffer.has_consumers() and chunk_count > 100:
                         logger.info(f"No consumers for '{cached_stream.stream_name}', stopping source stream")
+                        no_consumers = True
                         break
                 
                 # log the stream has ended
                 logger.info(f"Source stream ended for '{cached_stream.stream_name}' after {chunk_count} chunks")
+
+                # a live source shouldn't end on its own, so treat it as a failure unless we stopped it
+                if not no_consumers and self._is_live(source_url):
+
+                    # if it was healthy, retry the same source first
+                    if chunk_count > 100:
+                        cached_stream.fallback_sources.insert(0, (source_url, source_id))
+
+                    raise Exception("Live source ended unexpectedly")
 
             # no error
             return None
@@ -597,6 +613,7 @@ class StreamCache:
         
         # last but not least, release the connection
         finally:
+            cached_stream.connection_held = False
             await self.connection_manager.release_connection(source_id)
             logger.info(f"Released connection for {source_id}")
 
@@ -617,6 +634,7 @@ class StreamCache:
 
             # if we can get a connection for it, switch the stream over
             if await self.connection_manager.try_acquire_connection(next_source_id):
+                cached_stream.connection_held = True
                 logger.info(f"Failing over '{cached_stream.stream_name}' from {cached_stream.source_id} to {next_source_id}")
                 cached_stream.stream_url = next_url
                 cached_stream.source_id = next_source_id
@@ -625,3 +643,23 @@ class StreamCache:
         # nothing left to try
         logger.error(f"No more sources available for '{cached_stream.stream_name}'")
         return False
+
+
+    """
+    Determine if a stream URL is live
+    Uses the same VOD/series URL checks as the Xtream routes.
+
+    @param url: str Stream URL to check
+    @return bool: True if the stream is live, False if it's VOD or series
+    """
+    def _is_live(self, url: str) -> bool:
+
+        # lowercase it for checking
+        url_lower = url.lower()
+
+        # movies and series aren't live
+        if '/movie/' in url_lower or '/series/' in url_lower:
+            return False
+
+        # neither are direct video files
+        return not any(ext in url_lower for ext in ['.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm'])
