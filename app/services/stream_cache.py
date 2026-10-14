@@ -187,6 +187,7 @@ class CachedStream:
         self.is_active = True
         self._next_consumer_id = 0
         self._lock = asyncio.Lock()
+        self.fallback_sources: list = []
     
     """
     Get unique consumer ID
@@ -240,50 +241,6 @@ class CachedStream:
         
         # return if we've hit the timeout
         return (time.time() - self.last_access) > timeout
-
-    """
-    Attempt to reconnect to a different source
-    
-    @param session: aiohttp.ClientSession HTTP session
-    @param connection_manager: ConnectionManager Connection manager instance
-    @param new_stream_url: str New stream URL to connect to
-    @param new_source_id: str New source identifier
-    @return bool: True if reconnection successful
-    """
-    async def attempt_reconnect(self, stream_cache_instance, new_stream_url: str, new_source_id: str):
-        
-        logger.info(f"Attempting reconnect for '{self.stream_name}' from {self.source_id} to {new_source_id}")
-        
-        # Cancel existing source task
-        if self.source_task and not self.source_task.done():
-            self.source_task.cancel()
-            try:
-                await self.source_task
-            except asyncio.CancelledError:
-                pass
-        
-        # Release old connection
-        await stream_cache_instance.connection_manager.release_connection(self.source_id)
-        
-        # Update to new source
-        self.stream_url = new_stream_url
-        self.source_id = new_source_id
-        self.connection_error = None
-        self.is_active = True
-        
-        # Acquire new connection
-        connection_acquired = await stream_cache_instance.connection_manager.acquire_connection(new_source_id)
-        if not connection_acquired:
-            self.connection_error = f"Failed to acquire connection for {new_source_id}"
-            self.is_active = False
-            return False
-        
-        # Start new source task
-        self.source_task = asyncio.create_task(
-            stream_cache_instance._stream_from_source(self)
-        )
-        
-        return True
 
 """
 Manages cached streams to ensure 1 connection per stream to providers
@@ -476,6 +433,7 @@ class StreamCache:
     @param stream_url: str Source URL for the stream
     @param source_id: str Source identifier
     @param media_type: str Media type of the stream
+    @param fallback_sources: list (url, source_id) tuples to fail over to, in order
     @return CachedStream: Cached stream instance
     """
     async def get_or_create_stream(
@@ -483,7 +441,8 @@ class StreamCache:
         stream_name: str, 
         stream_url: str, 
         source_id: str,
-        media_type: str
+        media_type: str,
+        fallback_sources: Optional[list] = None
     ) -> CachedStream:
         
         # hold the cache key
@@ -517,6 +476,7 @@ class StreamCache:
             # log it and create the cached the stream
             logger.info(f"Creating new cached stream for '{stream_name}' from {source_id}")
             cached_stream = CachedStream(stream_name, stream_url, source_id)
+            cached_stream.fallback_sources = list(fallback_sources or [])
             
             # we have a connection acquired
             connection_acquired = await self.connection_manager.acquire_connection(source_id)
@@ -540,7 +500,41 @@ class StreamCache:
     @return None
     """
     async def _stream_from_source(self, cached_stream: CachedStream):
-        
+
+        # try to stream, failing over to the next source when one errors
+        try:
+
+            # while we're looping...
+            while True:
+
+                # read from the current source
+                error = await self._read_source(cached_stream)
+
+                # it ended cleanly, so we're done
+                if error is None:
+                    break
+
+                # try to move to the next available source, otherwise hold the error and dump out
+                if not await self._failover(cached_stream):
+                    cached_stream.connection_error = error
+                    break
+
+        # last but not least...
+        finally:
+
+            # end the stream and mark it inactive
+            await cached_stream.buffer.end_stream()
+            cached_stream.is_active = False
+
+    """
+    Read one source connection into the buffer
+    Streams data from the cached stream's current source until it ends, errors, or loses its consumers.
+
+    @param cached_stream: CachedStream Stream to populate with source data
+    @return Optional[str]: Error message if the source failed, None otherwise
+    """
+    async def _read_source(self, cached_stream: CachedStream) -> Optional[str]:
+
         # stream from the source and grab the id
         source_url = cached_stream.stream_url
         source_id = cached_stream.source_id
@@ -562,7 +556,7 @@ class StreamCache:
                 if resp.status not in (200, 206, 304):
                     raise Exception(f"HTTP {resp.status} from source")
                 
-                # setup the chunkk count
+                # setup the chunk count
                 chunk_count = 0
 
                 # for each chunk in an 32k iteration
@@ -587,22 +581,47 @@ class StreamCache:
                 
                 # log the stream has ended
                 logger.info(f"Source stream ended for '{cached_stream.stream_name}' after {chunk_count} chunks")
+
+            # no error
+            return None
         
         # the stream is cancelled
         except asyncio.CancelledError:
             logger.info(f"Source stream cancelled for '{cached_stream.stream_name}'")
             raise
         
-        # whoops... log the exception and cache the error string
+        # whoops... log the exception and hand back the error string
         except Exception as e:
             logger.error(f"Error streaming from source {source_id}: {e}")
-            cached_stream.connection_error = str(e)
+            return str(e)
         
-        # last but not least...
+        # last but not least, release the connection
         finally:
-
-            # end the srtream, mark it inactive, and release the connection
-            await cached_stream.buffer.end_stream()
-            cached_stream.is_active = False
             await self.connection_manager.release_connection(source_id)
             logger.info(f"Released connection for {source_id}")
+
+    """
+    Move a cached stream to its next available fallback source
+    Pops fallbacks in order until a connection slot can be acquired for one.
+
+    @param cached_stream: CachedStream Stream to fail over
+    @return bool: True if a new source was acquired, False if none are left
+    """
+    async def _failover(self, cached_stream: CachedStream) -> bool:
+
+        # while we still have fallbacks to try
+        while cached_stream.fallback_sources:
+
+            # grab the next one
+            next_url, next_source_id = cached_stream.fallback_sources.pop(0)
+
+            # if we can get a connection for it, switch the stream over
+            if await self.connection_manager.try_acquire_connection(next_source_id):
+                logger.info(f"Failing over '{cached_stream.stream_name}' from {cached_stream.source_id} to {next_source_id}")
+                cached_stream.stream_url = next_url
+                cached_stream.source_id = next_source_id
+                return True
+
+        # nothing left to try
+        logger.error(f"No more sources available for '{cached_stream.stream_name}'")
+        return False

@@ -211,7 +211,6 @@ class StreamService:
         target_streams = self.sort_streams_by_availability(target_streams)
         
         last_error = None
-        current_stream_idx = 0
         
         # Try to get or create cached stream
         for stream_idx, stream in enumerate(target_streams):
@@ -228,80 +227,28 @@ class StreamService:
                     stream_name=stream_name,
                     stream_url=stream.url,
                     source_id=source_id,
-                    media_type=self._get_media_type(stream.url)
+                    media_type=self._get_media_type(stream.url),
+                    fallback_sources=[(s.url, s.source_id) for s in target_streams[stream_idx + 1:] + target_streams[:stream_idx]]
                 )
                 
                 if cached_stream.connection_error:
                     raise Exception(cached_stream.connection_error)
                 
                 consumer_id = cached_stream.get_next_consumer_id()
-                current_stream_idx = stream_idx
                 
                 logger.info(f"Serving stream '{stream_name}' from cache (consumer {consumer_id})")
                 
                 async def generate_with_failover():
-                    """Generator that handles failover during streaming"""
-                    nonlocal current_stream_idx
+                    """Generator that streams from the cache; failover is handled by the cache's source reader"""
                     
                     try:
+
                         # start a little behind the live edge so the client gets a startup burst
                         start_pos = max(0, cached_stream.buffer.buffer_position - 64)
-                        chunk_count = 0
-                        error_count = 0
-                        max_errors = 3
-                        
-                        async for chunk in cached_stream.buffer.consume_from(
-                            consumer_id, start_pos
-                        ):
+
+                        # stream the buffered chunks out to the client
+                        async for chunk in cached_stream.buffer.consume_from(consumer_id, start_pos):
                             yield chunk
-                            chunk_count += 1
-                            error_count = 0  # Reset error count on successful chunk
-                            
-                            # Check for stream errors periodically
-                            if chunk_count % 100 == 0 and cached_stream.connection_error:
-                                error_count += 1
-                                logger.warning(
-                                    f"Stream error detected for '{stream_name}': {cached_stream.connection_error} "
-                                    f"(error {error_count}/{max_errors})"
-                                )
-                                
-                                if error_count >= max_errors:
-                                    # Attempt failover to next source
-                                    logger.error(f"Max errors reached, attempting failover for '{stream_name}'")
-                                    
-                                    # Find next available source
-                                    for next_idx in range(current_stream_idx + 1, len(target_streams)):
-                                        next_stream = target_streams[next_idx]
-                                        next_source_id = next_stream.source_id
-                                        
-                                        if not await self.connection_manager.can_acquire_connection(next_source_id):
-                                            continue
-                                        
-                                        logger.info(
-                                            f"Failing over '{stream_name}' from {cached_stream.source_id} "
-                                            f"to {next_source_id}"
-                                        )
-                                        
-                                        # Attempt reconnection
-                                        success = await cached_stream.attempt_reconnect(
-                                            self.stream_cache,  # Pass the cache instance instead
-                                            next_stream.url,
-                                            next_source_id
-                                        )
-                                        
-                                        if success:
-                                            current_stream_idx = next_idx
-                                            error_count = 0
-                                            logger.info(f"Failover successful for '{stream_name}'")
-                                            break
-                                        else:
-                                            logger.warning(
-                                                f"Failover to {next_source_id} failed for '{stream_name}'"
-                                            )
-                                    else:
-                                        # No more sources available
-                                        logger.error(f"No more sources available for '{stream_name}'")
-                                        raise Exception("All failover sources exhausted")
                             
                     except asyncio.CancelledError:
                         logger.info(f"Consumer {consumer_id} cancelled for '{stream_name}'")
@@ -309,7 +256,7 @@ class StreamService:
                     except Exception as e:
                         logger.error(f"Error in consumer {consumer_id}: {e}")
                         raise
-                
+                                        
                 media_type = self._get_media_type(stream.url)
                 
                 return StreamingResponse(
