@@ -72,12 +72,12 @@ class StreamRestreamer:
             sock_read=300
         )
 
-        # setup out TCP connector and its option
+        # per-source limits are enforced by the connection manager, so leave per-host unlimited
+        # and give the pool room for all streams plus the api/epg requests
         connector = aiohttp.TCPConnector(
-            limit=100, 
-            limit_per_host=20,
-            keepalive_timeout=300,
-            enable_cleanup_closed=True
+            limit=self.config.max_total_connections + 20,
+            limit_per_host=0,
+            keepalive_timeout=300
         )
 
         # setup the session
