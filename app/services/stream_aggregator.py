@@ -91,8 +91,8 @@ class StreamAggregator:
             # clear the initial groupings
             self.grouped_streams.clear()
             
-            # for each source we have
-            for source in self.sources.values():
+            # for each source we have, in provider order
+            for source in sorted(self.sources.values(), key=lambda s: s.config.order):
 
                 # make sure it's actually enabled
                 if not source.config.enabled:

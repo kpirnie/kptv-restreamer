@@ -190,7 +190,8 @@ class StreamService:
                    self.connection_manager.source_connections.get(source_id, 0)
         
         indexed_streams = [(i, stream) for i, stream in enumerate(streams)]
-        indexed_streams.sort(key=lambda x: (-get_source_availability(x[1]), x[0]))
+        source_orders = {s.name: s.order for s in self.config.sources}
+        indexed_streams.sort(key=lambda x: (source_orders.get(x[1].source_id, 0), -get_source_availability(x[1]), x[0]))
         return [stream for _, stream in indexed_streams]
     
     """
