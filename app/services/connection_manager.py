@@ -39,7 +39,7 @@ class ConnectionManager:
     
     """
     Check if a connection can be acquired without actually acquiring it
-    Verifies both source-specific and global connection limits.
+    Verifies the source-specific connection limit.
     Note: For atomic check-and-acquire, use try_acquire_connection() instead.
 
     @param source_id: str Source identifier to check
@@ -65,8 +65,7 @@ class ConnectionManager:
         source_limit = self.source_limits.get(source_id, 5)
         
         # return if we're under those
-        return (current_source < source_limit and 
-                self.total_connections < self.max_total)
+        return current_source < source_limit
 
     """
     Atomically check and acquire a connection if available
@@ -90,7 +89,6 @@ class ConnectionManager:
             
             # increment the connection counts
             self.source_connections[source_id] = current_source + 1
-            self.total_connections += 1
             return True
 
     """
@@ -141,10 +139,34 @@ class ConnectionManager:
                 # check the number of connections
                 self.source_connections[source_id] = max(0, 
                     self.source_connections[source_id] - 1)
-                
-                # set the total connections
-                self.total_connections = max(0, self.total_connections - 1)
-    
+
+
+    """
+    Atomically acquire a client connection slot
+    Enforces the global limit on clients pulling from this app.
+
+    @return bool: True if acquired, False if the global limit is reached
+    """
+    async def try_acquire_client(self) -> bool:
+
+        # check and acquire under the lock
+        async with self._lock:
+            if self.total_connections >= self.max_total:
+                return False
+            self.total_connections += 1
+            return True
+
+    """
+    Release a client connection slot
+
+    @return None
+    """
+    async def release_client(self):
+
+        # give the slot back
+        async with self._lock:
+            self.total_connections = max(0, self.total_connections - 1)
+
     """
     Set connection limit for a source
     Configures the maximum allowed connections for a specific source.
