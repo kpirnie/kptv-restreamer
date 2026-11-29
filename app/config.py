@@ -42,11 +42,22 @@ def load_config(config_path: str) -> AppConfig:
     
     # setup and hold the sources
     sources = []
-    for source_data in config_data.get('sources', []):
+    for idx, source_data in enumerate(config_data.get('sources', [])):
+
+        # collect the urls, supporting both a single url and a list of urls
+        urls = list(source_data.get('urls') or [])
+        if source_data.get('url'):
+            urls.insert(0, source_data['url'])
+
+        # a source has to have at least one url
+        if not urls:
+            raise ValueError(f"Source '{source_data['name']}' has no url or urls configured")
         sources.append(SourceConfig(
             name=source_data['name'],
             type=source_data['type'],
-            url=source_data['url'],
+            url=urls[0],
+            urls=urls,
+            order=source_data.get('order', idx),
             username=source_data.get('username'),
             password=source_data.get('password'),
             max_connections=source_data.get('max_connections', 5),

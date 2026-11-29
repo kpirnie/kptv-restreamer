@@ -61,6 +61,8 @@ class SourceConfig:
     epg_url: Optional[str] = None
     stream_name_prefix: str = ""
     stream_name_suffix: str = ""
+    urls: List[str] = field(default_factory=list)
+    order: int = 0
 
 """
 Configuration for stream filtering
