@@ -91,6 +91,12 @@ class StreamSource:
 
                 # hold the streams with a 60 second timeout
                 streams = await asyncio.wait_for(self._fetch_streams(), timeout=60)
+
+                # an empty result means the fetch failed, so keep what we have and retry next cycle
+                if not streams:
+                    logger.warning(f"No streams returned from {self.config.name}, keeping the previous list")
+                    return False
+                    
                 self.streams = {(s.name, s.url): s for s in streams}
                 self.last_refresh = datetime.now()
                 
