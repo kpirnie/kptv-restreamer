@@ -193,6 +193,25 @@ class StreamService:
         source_orders = {s.name: s.order for s in self.config.sources}
         indexed_streams.sort(key=lambda x: (source_orders.get(x[1].source_id, 0), -get_source_availability(x[1]), x[0]))
         return [stream for _, stream in indexed_streams]
+
+
+    """
+    Get the candidate URLs for a stream
+    Expands a stream into one URL per configured provider URL, in round-robin order.
+
+    @param stream: StreamInfo Stream to expand
+    @param advance: bool Move the provider's rotation on
+    @return list: URLs to try, in order
+    """
+    def _get_stream_urls(self, stream, advance: bool = True):
+
+        # no source means nothing to rotate
+        source = self.aggregator.sources.get(stream.source_id)
+        if not source:
+            return [stream.url]
+
+        # let the source build the rotated urls
+        return source.get_stream_urls(stream.url, advance)
     
     """
     Stream content using cache
@@ -224,12 +243,17 @@ class StreamService:
                 continue
             
             try:
+                urls = self._get_stream_urls(stream)
                 cached_stream = await self.stream_cache.get_or_create_stream(
                     stream_name=stream_name,
-                    stream_url=stream.url,
+                    stream_url=urls[0],
                     source_id=source_id,
                     media_type=self._get_media_type(stream.url),
-                    fallback_sources=[(s.url, s.source_id) for s in target_streams[stream_idx + 1:] + target_streams[:stream_idx]]
+                    fallback_sources=[(u, source_id) for u in urls[1:]] + [
+                        (u, s.source_id)
+                        for s in target_streams[stream_idx + 1:] + target_streams[:stream_idx]
+                        for u in self._get_stream_urls(s, False)
+                    ]
                 )
                 
                 if cached_stream.connection_error:

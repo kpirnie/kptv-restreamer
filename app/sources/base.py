@@ -184,9 +184,10 @@ class StreamSource:
     starting at the next one in rotation.
 
     @param stream_url: str Stream URL built from the primary URL
+    @param advance: bool Move the rotation on, False to just peek
     @return list: Candidate stream URLs in the order to try them
     """
-    def get_stream_urls(self, stream_url: str) -> List[str]:
+    def get_stream_urls(self, stream_url: str, advance: bool = True) -> List[str]:
 
         # only streams built from the primary url can be re-pointed
         urls = self.config.urls
@@ -196,6 +197,7 @@ class StreamSource:
         # swap the base for each url, starting at the next in rotation
         path = stream_url[len(self.config.url):]
         start = self._stream_index % len(urls)
-        self._stream_index += 1
+        if advance:
+            self._stream_index += 1
         return [urls[(start + i) % len(urls)] + path for i in range(len(urls))]
     
