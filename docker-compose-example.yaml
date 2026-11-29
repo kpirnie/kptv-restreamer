@@ -8,6 +8,10 @@ services:
       - 9000:8080
     volumes:
       - ./config:/app/config:ro
+      - kptv-data:/app/data
     environment:
       - PYTHONUNBUFFERED=1
       - PYTHONDONTWRITEBYTECODE=1
+
+volumes:
+  kptv-data:

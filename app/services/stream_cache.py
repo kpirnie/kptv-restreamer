@@ -548,7 +548,7 @@ class StreamCache:
         try:
 
             # logging
-            logger.info(f"Opening source connection: {source_id} -> {source_url}")
+            logger.info(f"Opening source connection: {source_id}")
             
             # get the stream with out session
             async with self.session.get(
@@ -608,8 +608,8 @@ class StreamCache:
         
         # whoops... log the exception and hand back the error string
         except Exception as e:
-            logger.error(f"Error streaming from source {source_id}: {e}")
-            return str(e)
+            logger.error(f"Error streaming from source {source_id}: {type(e).__name__}")
+            return type(e).__name__
         
         # last but not least, release the connection
         finally:

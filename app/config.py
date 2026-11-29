@@ -40,6 +40,16 @@ def load_config(config_path: str) -> AppConfig:
     with open(config_file, 'r') as f:
         config_data = yaml.safe_load(f)
     
+    return parse_config(config_data)
+
+
+def parse_config(config_data: dict) -> AppConfig:
+
+    """Build the existing configuration model from a YAML mapping."""
+
+    if not isinstance(config_data, dict):
+        raise ValueError("Configuration must be a YAML mapping")
+
     # setup and hold the sources
     sources = []
     for idx, source_data in enumerate(config_data.get('sources', [])):
@@ -64,6 +74,7 @@ def load_config(config_path: str) -> AppConfig:
             refresh_interval=source_data.get('refresh_interval', 300),
             enabled=source_data.get('enabled', True),
             exp_date=None,
+            epg_url=source_data.get('epg_url'),
             stream_name_prefix=source_data.get('stream_name_prefix', ''),
             stream_name_suffix=source_data.get('stream_name_suffix', '')
         ))
@@ -82,7 +93,9 @@ def load_config(config_path: str) -> AppConfig:
     xtream_auth = XtreamAuthConfig(
         enabled=xtream_auth_data.get('enabled', False),
         username=xtream_auth_data.get('username', 'admin'),
-        password=xtream_auth_data.get('password', 'admin')
+        password=xtream_auth_data.get('password', 'admin'),
+        primary_enabled=xtream_auth_data.get('primary_enabled', True),
+        additional_users=xtream_auth_data.get('additional_users', {})
     )
     
     # return the applications configuration with defaults if necessary

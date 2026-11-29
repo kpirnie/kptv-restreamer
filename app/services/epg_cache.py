@@ -41,6 +41,7 @@ class EPGCache:
         self._cached_at: float = 0
         self._lock = asyncio.Lock()
         self._epg_sources: list = []
+        self._source_revision = 0
 
     """
     Set the EPG source URLs
@@ -50,8 +51,11 @@ class EPGCache:
     """
     def set_sources(self, sources: list):
 
-        # hold the sources
-        self._epg_sources = sources
+        # invalidate stale data as soon as the source list changes
+        if self._epg_sources != sources:
+            self._epg_sources = sources
+            self._source_revision += 1
+            self._cached_at = 0
 
     """
     Check if the cache is still valid
@@ -85,11 +89,13 @@ class EPGCache:
                 return self._cached_data
 
             # fetch fresh data
+            revision = self._source_revision
             data = await self._fetch_epg()
-            self._cached_data = data
-            self._cached_at = time.time()
+            if revision == self._source_revision:
+                self._cached_data = data
+                self._cached_at = time.time()
 
-            return self._cached_data
+            return data
 
     """
     Warm the cache by fetching EPG data immediately
@@ -102,9 +108,11 @@ class EPGCache:
         async with self._lock:
 
             logger.info("Warming EPG cache...")
+            revision = self._source_revision
             data = await self._fetch_epg()
-            self._cached_data = data
-            self._cached_at = time.time()
+            if revision == self._source_revision:
+                self._cached_data = data
+                self._cached_at = time.time()
             logger.info(f"EPG cache warmed ({len(data)} bytes)")
 
     """
@@ -158,11 +166,11 @@ class EPGCache:
         fetched = await asyncio.gather(*tasks, return_exceptions=True)
 
         # collect successful results
-        for i, result in enumerate(fetched):
+        for result in fetched:
             if isinstance(result, str) and result:
                 results.append(result)
             elif isinstance(result, Exception):
-                logger.error(f"Failed to fetch EPG from {self._epg_sources[i]}: {result}")
+                logger.error(f"Failed to fetch EPG: {type(result).__name__}")
 
         return results
 
@@ -178,11 +186,11 @@ class EPGCache:
             async with self.session.get(source_url) as resp:
                 if resp.status == 200:
                     data = await resp.text()
-                    logger.info(f"Fetched EPG data from {source_url} ({len(data)} bytes)")
+                    logger.info(f"Fetched EPG data ({len(data)} bytes)")
                     return data
 
         except Exception as e:
-            logger.error(f"Failed to fetch EPG from {source_url}: {e}")
+            logger.error(f"Failed to fetch EPG: {type(e).__name__}")
 
         return ""
 

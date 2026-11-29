@@ -51,6 +51,7 @@ docker compose -f docker-compose-example.yaml up -d
 - Playlist: `http://localhost:9000/playlist.m3u8`
 - Status: `http://localhost:9000/status`
 - EPG: `http://localhost:9000/epg.xml`
+- Administrator interface: `http://localhost:9000/manage/`
 
 ### Direct Installation
 
@@ -70,9 +71,72 @@ mkdir config
 python -m app.main --config config/config.yaml
 ```
 
+## Administrator interface
+
+Open `/manage/` on the restreamer's existing listener. The interface manages
+sources, Xtream accounts, channels, active clients, operational logs and
+configuration. It uses a separate administrator identity.
+
+### Enroll the administrator
+
+Generate a one-time setup token from the machine running the service. With the
+example Compose file, run:
+
+```sh
+docker compose -f docker-compose-example.yaml exec kptest python -m app.main --config /app/config/config.yaml --admin setup-token
+```
+
+For a direct install, run `python -m app.main --config config/config.yaml --admin setup-token`
+from the same working directory as the service. Pass the same `--data-dir` if the
+service specifies one. Open `/manage/`, enter the setup token, add the displayed
+key to a TOTP authenticator, and enter a current six-digit code. The setup token
+expires after 15 minutes. Setup closes after enrollment. Administrator passwords
+require at least 12 characters.
+
+Sign-in requires the password and a fresh authenticator code. Sessions expire
+after eight hours. Use HTTPS for remote access. A reverse proxy must preserve the
+public Host header and set the forwarded scheme. Configure Uvicorn's
+`FORWARDED_ALLOW_IPS` to trust the proxy's address only. The client list uses
+the peer address reported by Uvicorn under that configuration.
+
+### Recover administrator access
+
+Run `--admin reset-password` on the same local command in an interactive
+terminal to change the password and revoke all management sessions. TOTP stays
+enabled. Run `--admin reset-totp` to replace a lost authenticator. Enter the
+administrator password, add the new key to an authenticator and confirm its
+code. Recovery requires local access to the private data directory.
+
+### Configuration and runtime behavior
+
+The first managed launch imports the file passed to `--config` into
+`management.sqlite3` in the data directory. The original YAML stays in place.
+An invalid import aborts startup. When no YAML file exists, the managed service
+starts with defaults and an empty source list. After import, SQLite is the
+source of configuration across restarts. Use `--yaml-only` to run directly from
+YAML with the administrative interface disabled.
+
+Use `--data-dir` or `KPTV_DATA_DIR` to select the data directory. The default is
+`./data` for a direct install and `/app/data` in Docker. Keep the directory
+private and writable by the application user. The database contains upstream and
+Xtream credentials and the TOTP seed.
+
+Sources, Xtream accounts, filters, the downstream connection limit, public URL,
+user agent and application log level update live. A new or changed source can be
+refreshed manually or on the next scheduled cycle. Source connectivity tests
+check TCP reachability of the configured primary host. Keep the existing
+listener and shared upstream connection pool running until a restart applies
+pending bind and pool changes. CLI bind overrides still take precedence.
+
+Dashboard metrics cover the running process and streamed payload delivered to
+clients. Resident memory is available on Linux. The log view retains up to 250
+recent operational events in memory, using redacted descriptions. A client
+disconnect ends that client's downstream response and leaves other viewers on
+the shared upstream.
+
 ## Configuration
 
-The application uses a YAML configuration file. Here's a complete example:
+The following YAML can seed a managed launch or configure a YAML-only deployment:
 
 ```yaml
 # Stream sources configuration
@@ -305,10 +369,12 @@ The Docker container supports these environment variables:
 
 - `PYTHONUNBUFFERED=1` - Disable Python output buffering
 - `PYTHONDONTWRITEBYTECODE=1` - Don't generate .pyc files
+- `KPTV_DATA_DIR=/app/data` - Directory for the management database
 
 ### Volume Mounts
 
-- `/app/config` - Configuration directory (mount your config files here)
+- `/app/config` - YAML import or YAML-only configuration directory
+- `/app/data` - Writable persistent management data directory. Add a named volume here when upgrading an existing Compose deployment to retain the database across container replacements.
 
 ### Docker Compose
 
@@ -323,9 +389,13 @@ services:
       - "9000:8080"
     volumes:
       - ./config:/app/config:ro
+      - kptv-data:/app/data
     environment:
       - PYTHONUNBUFFERED=1
       - PYTHONDONTWRITEBYTECODE=1
+
+volumes:
+  kptv-data:
 ```
 
 ## Architecture
@@ -454,6 +524,16 @@ This would produce stream names like:
 - From provider_b: `CNN [Backup]`, `ESPN [Backup]`
 
 ## Development
+
+### Management stylesheet
+
+The browser loads the compiled stylesheet and JavaScript from the restreamer.
+Rebuild the stylesheet from the repository root after changing the management
+markup or styles:
+
+```sh
+npx --yes tailwindcss@3.4.19 -i app/management_ui/input.css -o app/management_ui/app.css --content app/management_ui/index.html,app/management_ui/app.js --minify
+```
 
 ### Setting Up Development Environment
 

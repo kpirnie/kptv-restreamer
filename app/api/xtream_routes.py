@@ -11,7 +11,7 @@ It implements the standard Xtream Codes API interface for IPTV player compatibil
 """
 
 # setup the imports
-import logging, hashlib
+import logging, hashlib, hmac
 from fastapi import APIRouter, HTTPException, Request, Query
 from typing import Optional
 
@@ -65,11 +65,15 @@ Check Xtream API authentication credentials
 """
 def check_auth(restreamer, username: str, password: str) -> bool:
     """Check if credentials are valid"""
-    if not restreamer.config.xtream_auth.enabled:
+    auth = restreamer.config.xtream_auth
+    if not auth.enabled:
         return True
-    
-    return (username == restreamer.config.xtream_auth.username and 
-            password == restreamer.config.xtream_auth.password)
+    if auth.primary_enabled and isinstance(auth.username, str) and hmac.compare_digest(
+            username.encode(), auth.username.encode()):
+        expected = auth.password
+    else:
+        expected = auth.additional_users.get(username)
+    return isinstance(expected, str) and hmac.compare_digest(password.encode(), expected.encode())
 
 """
 Xtream Codes API endpoint
@@ -119,7 +123,7 @@ async def player_api(
         return await get_series_categories(restreamer)
     else:
         # Return user info when no action specified
-        return get_user_info(restreamer)
+        return get_user_info(restreamer, username)
 
 """
 Get all live streams in Xtream format
@@ -372,7 +376,14 @@ Returns user and server information for Xtream Codes API.
 @param restreamer: StreamRestreamer Restreamer instance
 @return dict: User and server information
 """
-def get_user_info(restreamer):
+def get_user_info(restreamer, username: str | None = None):
+
+    # preserve the legacy response and identify additional users when auth is enabled
+    auth = restreamer.config.xtream_auth
+    if auth.enabled and username in auth.additional_users:
+        account_name, account_password = username, auth.additional_users[username]
+    else:
+        account_name, account_password = auth.username, auth.password
 
     # Get exp_date from first available Xtream source
     exp_date = "9999999999"
@@ -383,8 +394,8 @@ def get_user_info(restreamer):
 
     return {
         "user_info": {
-            "username": restreamer.config.xtream_auth.username,
-            "password": restreamer.config.xtream_auth.password,
+            "username": account_name,
+            "password": account_password,
             "message": "Welcome to KPTV Restreamer",
             "auth": 1,
             "status": "Active",
@@ -441,7 +452,7 @@ async def stream_live(
     if not internal_stream_id:
         raise HTTPException(status_code=404, detail=f"Stream {stream_id} not found")
     
-    return await restreamer.stream_content(internal_stream_id)
+    return await restreamer.stream_content(internal_stream_id, request.client.host if request.client else "")
 
 """
 Stream VOD content via Xtream format URL
@@ -477,7 +488,7 @@ async def stream_movie(
     if not internal_stream_id:
         raise HTTPException(status_code=404, detail=f"Stream {stream_id} not found")
     
-    return await restreamer.stream_content(internal_stream_id)
+    return await restreamer.stream_content(internal_stream_id, request.client.host if request.client else "")
 
 """
 Stream series content via Xtream format URL
@@ -513,7 +524,7 @@ async def stream_series(
     if not internal_stream_id:
         raise HTTPException(status_code=404, detail=f"Stream {stream_id} not found")
     
-    return await restreamer.stream_content(internal_stream_id)
+    return await restreamer.stream_content(internal_stream_id, request.client.host if request.client else "")
 
 """
 Find internal stream ID from Xtream stream ID

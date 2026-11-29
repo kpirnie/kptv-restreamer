@@ -1,0 +1,44 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    body { @apply bg-slate-950 text-slate-100 antialiased; color-scheme: dark; }
+    h1 { @apply text-3xl font-semibold tracking-tight; }
+    h2 { @apply mb-4 text-lg font-semibold; }
+    label { @apply block text-sm font-medium text-slate-300; }
+    input, select, textarea { @apply mb-3 mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100; }
+    input[type="checkbox"] { @apply ml-2 w-auto accent-lime-300; }
+    button { @apply rounded-md border border-slate-700 px-3 py-2 text-sm font-semibold hover:border-lime-300 hover:text-lime-300 disabled:opacity-40; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { @apply outline outline-2 outline-offset-2 outline-lime-300; }
+    table { @apply w-full text-left text-sm; }
+    th, td { @apply border-b border-slate-800 px-4 py-3; }
+    th { @apply text-slate-400; }
+}
+
+@layer components {
+    .layout { @apply min-h-screen md:grid md:grid-cols-[15rem_minmax(0,1fr)]; }
+    aside { @apply border-b border-slate-800 bg-slate-900 p-5 md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-b-0 md:border-r; }
+    aside[hidden] { @apply hidden; }
+    .layout:has(aside[hidden]) { @apply block; }
+    .layout:has(aside[hidden]) main { @apply mx-auto max-w-xl pt-16; }
+    .brand { @apply text-lg font-bold text-lime-300; }
+    .brand span { @apply font-semibold text-slate-100; }
+    #menu { @apply mt-4 md:hidden; }
+    nav { @apply mt-5 hidden flex-col gap-1 md:flex; }
+    nav.open { @apply flex; }
+    nav button { @apply border-transparent text-left text-slate-300; }
+    nav button[aria-current="page"] { @apply border-lime-400/40 bg-lime-400/10 text-lime-300; }
+    main { @apply p-5 md:p-9; }
+    header { @apply mb-5; }
+    #status { @apply mt-2 min-h-5 text-sm text-slate-300; }
+    .error { @apply !text-rose-300; }
+    .panel { @apply mb-5 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900 p-5; }
+    .cards { @apply grid grid-cols-2 gap-4 lg:grid-cols-3; }
+    .metric { @apply block text-2xl font-semibold text-lime-300; }
+    .muted { @apply mb-3 text-sm text-slate-400; }
+    .row { @apply mb-3 flex flex-wrap items-center gap-2; }
+    .row input, .row select { @apply mb-0 w-auto max-w-full; }
+    .primary { @apply border-lime-300 bg-lime-300 text-slate-950 hover:bg-lime-200 hover:text-slate-950; }
+    textarea { @apply min-h-28 font-mono text-sm; }
+}

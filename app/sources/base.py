@@ -68,11 +68,11 @@ class StreamSource:
 
     @return bool: True if refresh successful, False on error
     """
-    async def refresh_streams(self) -> bool:
+    async def refresh_streams(self, force: bool = False) -> bool:
         
         # do we have a look
         async with self._refresh_lock:
-            if not await self.should_refresh():
+            if not force and not await self.should_refresh():
                 return True
             
             # Acquire connection for API/playlist fetch
@@ -111,7 +111,7 @@ class StreamSource:
             
             # whoops... there was an exception, and return false
             except Exception as e:
-                logger.error(f"Failed to refresh streams from {self.config.name}: {e}")
+                logger.error(f"Failed to refresh streams from {self.config.name}: {type(e).__name__}")
                 return False
             
             # when all is said and done...
@@ -156,7 +156,7 @@ class StreamSource:
         for url in rotated:
             if await self._is_reachable(url):
                 return url
-            logger.warning(f"{self.config.name}: {url} unreachable, trying next URL")
+            logger.warning(f"{self.config.name}: upstream URL unreachable, trying next URL")
 
         # nothing worked, hand back the first so the normal error handling logs it
         logger.error(f"{self.config.name}: no reachable URLs")
@@ -180,6 +180,7 @@ class StreamSource:
         try:
             _, writer = await asyncio.wait_for(asyncio.open_connection(parsed.hostname, port), timeout=10)
             writer.close()
+            await writer.wait_closed()
             return True
         except (OSError, asyncio.TimeoutError):
             return False
@@ -206,4 +207,3 @@ class StreamSource:
         if advance:
             self._stream_index += 1
         return [urls[(start + i) % len(urls)] + path for i in range(len(urls))]
-    

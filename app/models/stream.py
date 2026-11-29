@@ -88,6 +88,8 @@ class XtreamAuthConfig:
     enabled: bool = False
     username: str = "admin"
     password: str = "admin"
+    primary_enabled: bool = True
+    additional_users: dict[str, str] = field(default_factory=dict)
 
 """
 Main application configuration
@@ -106,4 +108,3 @@ class AppConfig:
     public_url: str = "http://localhost:8080"
     log_level: str = "INFO"
     xtream_auth: XtreamAuthConfig = field(default_factory=XtreamAuthConfig)
-    

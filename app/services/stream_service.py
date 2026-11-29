@@ -12,6 +12,8 @@ It manages playlist generation, stream resolution, failover logic, and content s
 
 # setup the imports
 import logging, asyncio
+import secrets, time
+from contextlib import aclosing
 from typing import Optional
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
@@ -63,6 +65,8 @@ class StreamService:
         self.stream_cache = stream_cache
         self.name_mapper = name_mapper
         self.aggregator = aggregator
+        self.clients: dict[str, dict] = {}
+        self.bytes_sent = 0
     
     """
     Generate M3U8 playlist of all grouped streams
@@ -222,7 +226,7 @@ class StreamService:
     @return StreamingResponse: Streaming response with content
     @throws HTTPException: 503 if all sources fail, 404 if stream not found
     """
-    async def _open_stream(self, stream_id: str):
+    async def _open_stream(self, stream_id: str) -> tuple[StreamingResponse, str]:
         """Stream content using cache with active failover"""
         stream_name = await self.resolve_stream_name(stream_id)
         target_streams, stream_name = self.get_target_streams(stream_name)
@@ -273,14 +277,15 @@ class StreamService:
                         start_pos = max(0, cached_stream.buffer.buffer_position - 64)
 
                         # stream the buffered chunks out to the client
-                        async for chunk in cached_stream.buffer.consume_from(consumer_id, start_pos):
-                            yield chunk
+                        async with aclosing(cached_stream.buffer.consume_from(consumer_id, start_pos)) as consumer:
+                            async for chunk in consumer:
+                                yield chunk
                             
                     except asyncio.CancelledError:
                         logger.info(f"Consumer {consumer_id} cancelled for '{stream_name}'")
                         raise
                     except Exception as e:
-                        logger.error(f"Error in consumer {consumer_id}: {e}")
+                        logger.error(f"Error in consumer {consumer_id}: {type(e).__name__}")
                         raise
                                         
                 media_type = self._get_media_type(stream.url)
@@ -296,11 +301,11 @@ class StreamService:
                         "Access-Control-Allow-Headers": "*",
                         "Access-Control-Allow-Methods": "GET, HEAD",
                     }
-                )
+                ), stream_name
             
             except Exception as e:
-                last_error = str(e)
-                logger.warning(f"Source {stream_idx + 1} failed: {e}")
+                last_error = type(e).__name__
+                logger.warning(f"Source {stream_idx + 1} failed: {last_error}")
                 continue
         
         error_msg = f"All {len(target_streams)} sources failed for '{stream_name}'. Last error: {last_error}"
@@ -316,7 +321,7 @@ class StreamService:
     @return StreamingResponse: Streaming response with content
     @throws HTTPException: 503 if the client limit is reached or all sources fail, 404 if stream not found
     """
-    async def stream_content(self, stream_id: str):
+    async def stream_content(self, stream_id: str, client_ip: str | None = None):
 
         # only allow so many clients to pull from us
         if not await self.connection_manager.try_acquire_client():
@@ -324,33 +329,82 @@ class StreamService:
 
         # open the stream, giving the slot back if that fails
         try:
-            response = await self._open_stream(stream_id)
+            response, stream_name = await self._open_stream(stream_id)
         except BaseException:
             await self.connection_manager.release_client()
             raise
 
         # release the slot once, whenever the client finishes or disconnects
-        released = False
+        release_task: asyncio.Task | None = None
+        client_id = secrets.token_urlsafe(16)
+        stop = asyncio.Event()
+        closed = asyncio.Event()
 
         async def release():
-            nonlocal released
-            if not released:
-                released = True
+            async def finish() -> None:
                 await self.connection_manager.release_client()
+                self.clients.pop(client_id, None)
+                closed.set()
+
+            nonlocal release_task
+            if release_task is None:
+                release_task = asyncio.create_task(finish())
+            await asyncio.shield(release_task)
 
         # wrap the body so the slot is released when the stream ends
         body = response.body_iterator
 
         async def guarded_body():
             try:
-                async for chunk in body:
-                    yield chunk
+                async with aclosing(body):
+                    async for chunk in body:
+                        yield chunk
             finally:
                 await release()
 
-        response.body_iterator = guarded_body()
-        response.background = BackgroundTask(release)
-        return response
+        if client_ip is None:
+            response.body_iterator = guarded_body()
+            response.background = BackgroundTask(release)
+            return response
+
+        service = self
+
+        class ManagedResponse(StreamingResponse):
+            async def __call__(self, scope, receive, send):
+                # only register clients once their response starts serving
+                service.clients[client_id] = {"ip": client_ip, "stream": stream_name,
+                                              "start": time.monotonic(), "stop": stop, "closed": closed}
+                try:
+                    await super().__call__(scope, receive, send)
+                finally:
+                    await release()
+
+            async def stream_response(self, send):
+                # a local disconnect closes only this downstream body
+                await send({"type": "http.response.start", "status": self.status_code,
+                            "headers": self.raw_headers})
+
+                async def send_body():
+                    async for chunk in self.body_iterator:
+                        await send({"type": "http.response.body", "body": chunk, "more_body": True})
+                        service.bytes_sent += len(chunk)
+
+                async with aclosing(self.body_iterator):
+                    sending = asyncio.create_task(send_body())
+                    stopping = asyncio.create_task(stop.wait())
+                    try:
+                        done, _ = await asyncio.wait((sending, stopping), return_when=asyncio.FIRST_COMPLETED)
+                        if sending in done:
+                            await sending
+                    finally:
+                        sending.cancel()
+                        stopping.cancel()
+                        await asyncio.gather(sending, stopping, return_exceptions=True)
+                await send({"type": "http.response.body", "body": b"", "more_body": False})
+
+        tracked = ManagedResponse(guarded_body(), status_code=response.status_code)
+        tracked.raw_headers = response.raw_headers
+        return tracked
     
     """
     Determine media type from URL
@@ -370,4 +424,3 @@ class StreamService:
             return "video/mp4"
         else:
             return "video/mp2t"
-            

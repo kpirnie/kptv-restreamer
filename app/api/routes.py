@@ -54,7 +54,7 @@ async def root(
         # Build redirect URL with all query parameters
         query_string = str(request.url).split('?', 1)[1] if '?' in str(request.url) else ''
         redirect_url = f"/player_api.php?{query_string}"
-        logger.info(f"Redirecting Xtream request from / to {redirect_url}")
+        logger.info("Redirecting Xtream request to player API")
         return RedirectResponse(url=redirect_url)
     
     # Otherwise return API info
@@ -263,7 +263,7 @@ async def stream_stream(stream_id: str, request: Request):
     if not restreamer:
         raise HTTPException(status_code=503, detail="Service not initialized")
     
-    return await restreamer.stream_content(stream_id)
+    return await restreamer.stream_content(stream_id, request.client.host if request.client else "")
 
 """
 Debug endpoint to see name mappings
@@ -347,4 +347,4 @@ async def get_epg(request: Request):
         raise HTTPException(status_code=503, detail="Service not initialized")
     
     epg_data = await restreamer.get_epg_data()
-    return Response(content=epg_data, media_type="application/xml") 
+    return Response(content=epg_data, media_type="application/xml")

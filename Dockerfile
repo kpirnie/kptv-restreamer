@@ -28,13 +28,15 @@ COPY --from=builder /root/.local /home/appuser/.local
 
 COPY app/ ./app/
 
-RUN mkdir -p /app/config && \
+RUN mkdir -p /app/config /app/data && \
+    chmod 700 /app/data && \
     chown -R appuser:appuser /app
 
 USER appuser
 
 ENV PATH=/home/appuser/.local/bin:$PATH
 ENV PYTHONPATH=/app
+ENV KPTV_DATA_DIR=/app/data
 
 EXPOSE 8080
 

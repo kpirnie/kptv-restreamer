@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KPTV Restreamer</title>
+<link rel="stylesheet" href="assets/app.css">
+<script src="assets/app.js" defer></script>
+</head>
+<body>
+<div class="layout">
+    <aside id="sidebar" hidden>
+        <div class="brand">KPTV <span>Restreamer</span></div>
+        <button id="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+        <nav id="nav" aria-label="Management"></nav>
+    </aside>
+    <main>
+        <header><h1 id="title">KPTV Restreamer</h1><p id="status" role="status"></p></header>
+        <section id="content" aria-labelledby="title"></section>
+    </main>
+</div>
+</body>
+</html>

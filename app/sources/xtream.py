@@ -13,6 +13,8 @@ VOD content, and series information from Xtream-compatible providers.
 # setup the imports
 import logging
 from typing import List, Dict, Any
+from urllib.parse import urlencode
+
 from app.models import StreamInfo
 from app.sources.base import StreamSource
 
@@ -39,6 +41,7 @@ class XtreamSource(StreamSource):
         super().__init__(*args, **kwargs)
         self.api_url = f"{self.config.url}/player_api.php"
         self.base_url = self.config.url
+        self.configured_epg_url = self.config.epg_url
         self.base_params = {
             'username': self.config.username,
             'password': self.config.password
@@ -101,11 +104,13 @@ class XtreamSource(StreamSource):
 
         # whoopsie... log the exception and set a default expiry
         except Exception as e:
-            logger.error(f"Failed to fetch user info: {e}")
+            logger.error(f"Failed to fetch user info: {type(e).__name__}")
             self.config.exp_date = '9999999999'
 
         # Build EPG URL
-        self.config.epg_url = f"{self.base_url}/xmltv.php?username={self.config.username}&password={self.config.password}"
+        self.config.epg_url = self.configured_epg_url or (
+            f"{self.base_url}/xmltv.php?{urlencode(self.base_params)}"
+        )
 
 
     """
@@ -147,7 +152,7 @@ class XtreamSource(StreamSource):
 
         # whoopsie.. log the error
         except Exception as e:
-            logger.error(f"Failed to fetch categories ({action}): {e}")
+            logger.error(f"Failed to fetch categories ({action}): {type(e).__name__}")
 
         # nothing to map
         return {}
@@ -227,7 +232,7 @@ class XtreamSource(StreamSource):
 
         # whoopsie.. log the error
         except Exception as e:
-            logger.error(f"Failed to fetch live streams: {e}")
+            logger.error(f"Failed to fetch live streams: {type(e).__name__}")
         
         # return the streams
         return streams
@@ -303,7 +308,7 @@ class XtreamSource(StreamSource):
 
         # whoopsie.. log the error
         except Exception as e:
-            logger.error(f"Failed to fetch VOD streams: {e}")
+            logger.error(f"Failed to fetch VOD streams: {type(e).__name__}")
         
         # return the streams
         return streams
@@ -381,7 +386,7 @@ class XtreamSource(StreamSource):
 
         # whoopsie.. log the error
         except Exception as e:
-            logger.error(f"Failed to fetch series: {e}")
+            logger.error(f"Failed to fetch series: {type(e).__name__}")
         
         # return the streams
         return streams

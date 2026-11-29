@@ -55,6 +55,7 @@ class StreamRestreamer:
         self.stream_cache = None
         self.stream_service = None
         self.epg_cache = None
+        self.manage_clients = False
     
     """
     Initialize the application
@@ -188,7 +189,7 @@ class StreamRestreamer:
 
             # whoopsie... there's an error in the loop
             except Exception as e:
-                logger.error(f"Error in refresh loop: {e}")
+                logger.error(f"Error in refresh loop: {type(e).__name__}")
 
     """
     Collect EPG source URLs from all enabled sources and update the EPG cache
@@ -222,10 +223,10 @@ class StreamRestreamer:
     @param stream_id: str Stream identifier
     @return StreamingResponse: Stream content response
     """
-    async def stream_content(self, stream_id: str):
+    async def stream_content(self, stream_id: str, client_ip: str = ""):
         
         # stream the content
-        return await self.stream_service.stream_content(stream_id)
+        return await self.stream_service.stream_content(stream_id, client_ip if self.manage_clients else None)
     
     """
     EPG Data

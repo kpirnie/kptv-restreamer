@@ -54,7 +54,7 @@ class M3USource(StreamSource):
         
         # whoops... log the exception
         except Exception as e:
-            logger.error(f"Failed to fetch M3U playlist: {e}")
+            logger.error(f"Failed to fetch M3U playlist: {type(e).__name__}")
         
         # return the streams
         return streams
