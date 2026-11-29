@@ -75,7 +75,7 @@ class StreamRestreamer:
         # per-source limits are enforced by the connection manager, so leave per-host unlimited
         # and give the pool room for all streams plus the api/epg requests
         connector = aiohttp.TCPConnector(
-            limit=self.config.max_total_connections + 20,
+            limit=sum(s.max_connections for s in self.config.sources) + 20,
             limit_per_host=0,
             keepalive_timeout=300
         )
