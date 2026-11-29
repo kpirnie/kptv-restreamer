@@ -38,6 +38,7 @@ class XtreamSource(StreamSource):
 
         super().__init__(*args, **kwargs)
         self.api_url = f"{self.config.url}/player_api.php"
+        self.base_url = self.config.url
         self.base_params = {
             'username': self.config.username,
             'password': self.config.password
@@ -53,6 +54,10 @@ class XtreamSource(StreamSource):
 
         # hold the streams
         streams = []
+
+        # pick a reachable url for this refresh
+        self.base_url = await self._pick_url()
+        self.api_url = f"{self.base_url}/player_api.php"
         
         # Fetch user info first
         await self._fetch_user_info()
@@ -96,7 +101,7 @@ class XtreamSource(StreamSource):
             self.config.exp_date = '9999999999'
 
         # Build EPG URL
-        self.config.epg_url = f"{self.config.url}/xmltv.php?username={self.config.username}&password={self.config.password}"
+        self.config.epg_url = f"{self.base_url}/xmltv.php?username={self.config.username}&password={self.config.password}"
 
     """
     Fetch live streams from Xtream API

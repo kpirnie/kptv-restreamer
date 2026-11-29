@@ -42,7 +42,8 @@ class M3USource(StreamSource):
         try:
 
             # fire up the session to request the endpoint
-            async with self.session.get(self.config.url) as resp:
+            url = await self._pick_url()
+            async with self.session.get(url) as resp:
 
                 # if we have a valid response
                 if resp.status in (200, 206, 304):
