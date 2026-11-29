@@ -155,18 +155,20 @@ async def get_cache_status(request: Request):
     async with restreamer.stream_cache._lock:
         cached_streams_info = []
         
-        for cache_key, cached_stream in restreamer.stream_cache.active_streams.items():
+        for cached_stream in restreamer.stream_cache.active_streams.values():
+            # keep provider URLs and upstream error details out of the response
+            has_error = cached_stream.connection_error is not None
             cached_streams_info.append({
                 "stream_name": cached_stream.stream_name,
                 "source_id": cached_stream.source_id,
-                "source_url": cached_stream.stream_url,
+                "source_url": "[redacted]",
                 "is_active": cached_stream.is_active,
                 "consumer_count": len(cached_stream.buffer.consumers),
                 "consumers": list(cached_stream.buffer.consumers),
                 "buffer_size": len(cached_stream.buffer.buffer),
                 "last_access": cached_stream.last_access,
-                "has_error": cached_stream.connection_error is not None,
-                "error": cached_stream.connection_error
+                "has_error": has_error,
+                "error": "Upstream connection failed" if has_error else None
             })
     
     conn_info = await restreamer.connection_manager.get_connection_info()
@@ -306,7 +308,7 @@ async def debug_source_streams(source_name: str, request: Request):
     
     return {
         "source": source_name,
-        "streams": [{"name": s.name, "url": s.url} for s in source.streams.values()]
+        "streams": [{"name": s.name, "url": "[redacted]"} for s in source.streams.values()]
     }
 
 """
@@ -333,7 +335,7 @@ async def debug_grouped_streams(request: Request):
         result[name] = {
             "id": stream_id,
             "sources": [s.source_id for s in streams],
-            "urls": [s.url for s in streams]
+            "urls": ["[redacted]"] * len(streams)
         }
     
     return result
