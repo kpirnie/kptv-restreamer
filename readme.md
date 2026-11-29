@@ -113,7 +113,7 @@ filters:
   exclude_stream_patterns:
     - ".*adult.*"
 
-# Connection management
+# Connection management (max number of clients allowed to pull streams from this app)
 max_total_connections: 100
 bind_host: "0.0.0.0"
 bind_port: 8080
@@ -344,8 +344,8 @@ The application groups streams by name across multiple sources, enabling automat
 New upstream connections rotate through each provider's eligible mirrors. The shared producer tries the provider's remaining mirrors before switching to another provider. Cached viewers reuse the producer without advancing rotation or taking another slot. A failed live mirror cools down for 30 seconds. When every matching mirror is cooling down, a new connection tries one mirror before moving to the next provider. Mirrors share the provider's credentials and connection limit. The first available catalog supplies the published entries, and another mirror is used only when its catalog contains a unique match by channel name, group, channel ID, and media type. Configure mirrors that carry the same content and compatible media.
 
 ### Connection Management
-- Global connection limit across all sources
-- Per-source connection limits
+- Global limit on client connections to this app
+- Per-source limits on connections to each provider (hard limits, shared by playlist refreshes and streams)
 - Real-time connection tracking
 - Graceful connection cleanup
 - API call rate limiting per source
@@ -398,7 +398,7 @@ The application logs stream and connection events. The bundled CLI disables Uvic
 ## Performance Tuning
 
 ### Connection Limits
-- Set `max_total_connections` based on your server capacity
+- Set `max_total_connections` to the number of clients you want to allow at once
 - Adjust per-source `max_connections` based on source reliability
 - Monitor connection usage via `/active-streams` and `/cache-status` endpoints
 
