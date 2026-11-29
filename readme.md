@@ -80,9 +80,12 @@ sources:
   - name: "primary_xtream"
     type: "xtream"
     url: "http://your-xtream-server.com:8080"
+    urls:
+      - "http://your-xtream-server-2.com:8080"
     username: "your_username"
     password: "your_password"
     max_connections: 10
+    order: 1
     refresh_interval: 300
     enabled: true
     stream_name_prefix: "[XTream] "
@@ -92,6 +95,7 @@ sources:
     type: "m3u"
     url: "http://example.com/playlist.m3u"
     max_connections: 5
+    order: 2
     refresh_interval: 600
     enabled: true
     stream_name_prefix: "[M3U] "
@@ -128,11 +132,12 @@ xtream_auth:
 #### Sources
 - **name**: Unique identifier for the source
 - **type**: `xtream` for Xtream Codes API or `m3u` for M3U playlists
-- **url**: An Xtream API base URL or M3U playlist URL. To configure equivalent endpoints for one provider, use `url: "https://a.example.org/playlist.m3u, https://b.example.org/playlist.m3u"`. A comma followed by another HTTP(S) URL separates endpoints. Percent-encode a literal comma if it would otherwise be interpreted as a separator.
+- **url**: Base URL of the stream source
+- **urls**: Additional base URLs for the same provider (optional). All URLs are used round-robin, failing over to the next on DNS or connection errors
+- **order**: Provider priority within a channel, lowest first. Providers with the same order are tie-broken by available connections. Defaults to position in the config
 - **epg_url**: Optional explicit XMLTV URL. Xtream sources derive a guide URL for each endpoint when this setting is omitted.
 - **username/password**: Credentials for Xtream sources (required for `xtream` type)
-- **max_connections**: Maximum concurrent connections per source
-- **order**: Provider playback priority. Lower integers go first. The default is `0`, and providers with the same order are tried in the order listed in this file.
+- **max_connections**: Maximum concurrent connections per source, shared across all of its URLs
 - **refresh_interval**: How often to refresh the stream list (seconds)
 - **enabled**: Whether this source is active
 - **stream_name_prefix**: Text to prepend to all stream names from this source (optional)
