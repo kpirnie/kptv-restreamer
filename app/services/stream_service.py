@@ -15,6 +15,7 @@ import logging, asyncio
 from typing import Optional
 from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
+from starlette.background import BackgroundTask
 
 from app.models import AppConfig
 from app.services import (
@@ -221,7 +222,7 @@ class StreamService:
     @return StreamingResponse: Streaming response with content
     @throws HTTPException: 503 if all sources fail, 404 if stream not found
     """
-    async def stream_content(self, stream_id: str):
+    async def _open_stream(self, stream_id: str):
         """Stream content using cache with active failover"""
         stream_name = await self.resolve_stream_name(stream_id)
         target_streams, stream_name = self.get_target_streams(stream_name)
@@ -305,6 +306,51 @@ class StreamService:
         error_msg = f"All {len(target_streams)} sources failed for '{stream_name}'. Last error: {last_error}"
         logger.error(error_msg)
         raise HTTPException(status_code=503, detail=error_msg)
+
+
+    """
+    Stream content with a client connection limit
+    Enforces the global limit on clients, releasing the slot once the client is done.
+
+    @param stream_id: str Stream identifier to stream
+    @return StreamingResponse: Streaming response with content
+    @throws HTTPException: 503 if the client limit is reached or all sources fail, 404 if stream not found
+    """
+    async def stream_content(self, stream_id: str):
+
+        # only allow so many clients to pull from us
+        if not await self.connection_manager.try_acquire_client():
+            raise HTTPException(status_code=503, detail="Maximum client connections reached")
+
+        # open the stream, giving the slot back if that fails
+        try:
+            response = await self._open_stream(stream_id)
+        except BaseException:
+            await self.connection_manager.release_client()
+            raise
+
+        # release the slot once, whenever the client finishes or disconnects
+        released = False
+
+        async def release():
+            nonlocal released
+            if not released:
+                released = True
+                await self.connection_manager.release_client()
+
+        # wrap the body so the slot is released when the stream ends
+        body = response.body_iterator
+
+        async def guarded_body():
+            try:
+                async for chunk in body:
+                    yield chunk
+            finally:
+                await release()
+
+        response.body_iterator = guarded_body()
+        response.background = BackgroundTask(release)
+        return response
     
     """
     Determine media type from URL
