@@ -40,7 +40,7 @@ class StreamSource:
         self.config = config
         self.session = session
         self.connection_manager = connection_manager
-        self.streams: Dict[str, StreamInfo] = {}
+        self.streams: Dict[tuple, StreamInfo] = {}
         self.last_refresh = None
         self._refresh_lock = asyncio.Lock()
         self._fetch_index = 0
@@ -91,7 +91,7 @@ class StreamSource:
 
                 # hold the streams with a 60 second timeout
                 streams = await asyncio.wait_for(self._fetch_streams(), timeout=60)
-                self.streams = {s.name: s for s in streams}
+                self.streams = {(s.name, s.url): s for s in streams}
                 self.last_refresh = datetime.now()
                 
                 # log it and return true
