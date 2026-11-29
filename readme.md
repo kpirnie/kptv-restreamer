@@ -119,6 +119,8 @@ bind_host: "0.0.0.0"
 bind_port: 8080
 public_url: "http://localhost:8080"
 log_level: "INFO"
+# User-Agent sent on all requests to providers (optional)
+user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 # Xtream Codes API compatibility (optional)
 xtream_auth:
@@ -140,8 +142,11 @@ xtream_auth:
 - **max_connections**: Maximum concurrent connections per source, shared across all of its URLs
 - **refresh_interval**: How often to refresh the stream list (seconds)
 - **enabled**: Whether this source is active
-- **stream_name_prefix**: Text to prepend to all stream names from this source (optional)
+- **stream_name_prefix**: Text to prepend to all stream names from this source (optional). It is added before the filters run, so filter patterns see the prefixed name and channels group by it
 - **stream_name_suffix**: Text to append to all stream names from this source (optional)
+
+#### Application
+- **user_agent**: User-Agent sent on all requests to providers (optional, defaults to a current Chrome browser string)
 
 #### Filters
 All filter patterns use Python regex syntax:
