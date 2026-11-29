@@ -126,7 +126,7 @@ function accountFields(node, change = false) {
     if (change) field(node, 'New password (optional)', 'new_password', '', {
         type: 'password', autocomplete: 'new-password'
     });
-    const code = field(node, 'Authenticator code', 'code', '', {required: true, autocomplete: 'one-time-code'});
+    const code = field(node, 'Authenticator code (if enabled)', 'code', '', {autocomplete: 'one-time-code'});
     code.inputMode = 'numeric';
     code.pattern = '[0-9]{6}';
 }
@@ -146,10 +146,10 @@ function authentication() {
         const token = values.get('token');
         const data = await api('enrollment', 'POST', {token});
         content.replaceChildren();
-        content.append(element('p', 'Add this setup key to your authenticator app, then enter its six-digit code.', 'muted'));
+        content.append(element('p', 'To enable two-factor authentication, add this setup key to your authenticator app and enter its six-digit code. Leave the code blank to skip.', 'muted'));
         content.append(element('p', data.secret, 'panel'));
         accountFields(form(content, async details => {
-            await api('enrollment', 'POST', {...Object.fromEntries(details), token});
+            await api('enrollment', 'POST', {...Object.fromEntries(details), token, skip_totp: !details.get('code')});
             session = await api('session');
             start();
         }, 'Create administrator'));

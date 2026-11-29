@@ -88,12 +88,13 @@ docker compose -f docker-compose-example.yaml exec kptest python -m app.main --c
 
 For a direct install, run `python -m app.main --config config/config.yaml --admin setup-token`
 from the same working directory as the service. Pass the same `--data-dir` if the
-service specifies one. Open `/manage/`, enter the setup token, add the displayed
-key to a TOTP authenticator, and enter a current six-digit code. The setup token
+service specifies one. Open `/manage/` and enter the setup token. To enable TOTP, add the displayed
+key to an authenticator and enter a current six-digit code. Leave the code blank
+to enroll with a password only. The setup token
 expires after 15 minutes. Setup closes after enrollment. Administrator passwords
 require at least 12 characters.
 
-Sign-in requires the password and a fresh authenticator code. Sessions expire
+Sign-in requires the password and, when TOTP is enabled, a fresh authenticator code. Sessions expire
 after eight hours. Use HTTPS for remote access. A reverse proxy must preserve the
 public Host header and set the forwarded scheme. Configure Uvicorn's
 `FORWARDED_ALLOW_IPS` to trust the proxy's address only. The client list uses
@@ -102,8 +103,8 @@ the peer address reported by Uvicorn under that configuration.
 ### Recover administrator access
 
 Run `--admin reset-password` on the same local command in an interactive
-terminal to change the password and revoke all management sessions. TOTP stays
-enabled. Run `--admin reset-totp` to replace a lost authenticator. Enter the
+terminal to change the password and revoke all management sessions. The TOTP
+setting stays in effect. Run `--admin reset-totp` to enable TOTP or replace a lost authenticator. Enter the
 administrator password, add the new key to an authenticator and confirm its
 code. Recovery requires local access to the private data directory.
 

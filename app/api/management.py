@@ -51,6 +51,7 @@ class Credentials(BaseModel):
     username: str = Field(default="", max_length=64)
     password: str = Field(default="", max_length=256)
     code: str = Field(default="", max_length=6)
+    skip_totp: bool = False
     token: str = Field(default="", max_length=128)
     new_password: str = Field(default="", max_length=256)
 
@@ -164,16 +165,17 @@ def create_management_app(
                                             (now,)).fetchone()
             if invitation is None or not hmac.compare_digest(invitation["token_hash"], digest(data.token)):
                 raise HTTPException(403, "Invalid or expired setup token")
-            if not data.code:
+            if not data.code and not data.skip_totp:
                 return {"secret": invitation["totp"]}
             if not data.username.strip() or not password_valid(data.password):
                 raise HTTPException(422, "Enter a username and a password of 12 to 256 characters")
             allowed = allow_attempt(connection, now)
-            step = totp_step(invitation["totp"], data.code, -1) if allowed else None
+            secret = "" if data.skip_totp else invitation["totp"]
+            step = (-1 if not secret else totp_step(secret, data.code, -1)) if allowed else None
             if step is not None:
                 connection.execute("INSERT INTO administrator VALUES (1, ?, ?, ?, ?)",
                                    (data.username.strip(), password_hash(data.password),
-                                    invitation["totp"], step))
+                                    secret, step))
                 connection.execute("DELETE FROM enrollment")
                 connection.execute("DELETE FROM login_limit")
                 return issue_session(connection, request, response, now)
@@ -189,7 +191,8 @@ def create_management_app(
             allowed = admin is not None and allow_attempt(connection, now)
             if allowed:
                 verified = check_password(data.password, admin["password"])
-                step = totp_step(admin["totp"], data.code, admin["last_step"])
+                step = (totp_step(admin["totp"], data.code, admin["last_step"])
+                        if admin["totp"] else -1)
                 if verified and step is not None and hmac.compare_digest(
                         data.username.encode(), admin["username"].encode()):
                     connection.execute("UPDATE administrator SET last_step = ?", (step,))
@@ -219,7 +222,8 @@ def create_management_app(
             allowed = allow_attempt(connection, now)
             if allowed:
                 verified = check_password(data.password, admin["password"])
-                step = totp_step(admin["totp"], data.code, admin["last_step"])
+                step = (totp_step(admin["totp"], data.code, admin["last_step"])
+                        if admin["totp"] else -1)
                 if verified and step is not None:
                     hashed = password_hash(data.new_password) if data.new_password else admin["password"]
                     connection.execute("UPDATE administrator SET username = ?, password = ?, last_step = ?",
