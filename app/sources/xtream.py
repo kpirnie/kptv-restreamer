@@ -103,6 +103,47 @@ class XtreamSource(StreamSource):
         # Build EPG URL
         self.config.epg_url = f"{self.base_url}/xmltv.php?username={self.config.username}&password={self.config.password}"
 
+
+    """
+    Fetch category names from Xtream API
+
+    The stream lists usually only carry category ids, so this maps each id to its name.
+
+    @param action: str API action for the category list
+    @return dict: Category id to category name
+    """
+    async def _fetch_categories(self, action: str) -> Dict[str, str]:
+
+        # setup the parameters
+        params = self.base_params.copy()
+        params['action'] = action
+
+        # try to get the categories
+        try:
+
+            # utilize our session and get the categories
+            async with self.session.get(self.api_url, params=params) as resp:
+
+                # make sure we have a valid response
+                if resp.status in (200, 206, 304):
+
+                    # we do, so hold the data
+                    data = await resp.json()
+
+                    # map the id to the name
+                    if isinstance(data, list):
+                        return {
+                            str(cat.get('category_id', '')): cat.get('category_name', '')
+                            for cat in data if isinstance(cat, dict)
+                        }
+
+        # whoopsie.. log the error
+        except Exception as e:
+            logger.error(f"Failed to fetch categories ({action}): {e}")
+
+        # nothing to map
+        return {}
+
     """
     Fetch live streams from Xtream API
     
@@ -118,6 +159,9 @@ class XtreamSource(StreamSource):
         # setup the parameters
         params = self.base_params.copy()
         params['action'] = 'get_live_streams'
+
+        # grab the category names, since the stream list only has the ids
+        categories = await self._fetch_categories('get_live_categories')
         
         # try to get all live streams
         try:
@@ -150,13 +194,16 @@ class XtreamSource(StreamSource):
                         base_name = stream.get('name', '')
                         display_name = f"{self.config.stream_name_prefix}{base_name}{self.config.stream_name_suffix}"
 
+                        # the stream list usually only has the category id, so look the name up
+                        category_name = stream.get('category_name') or categories.get(str(stream.get('category_id', '')), '')
+
                         # append it all to the stream info
                         streams.append(StreamInfo(
                             name=base_name,
                             url=stream_url,
                             source_id=self.config.name,
-                            category=stream.get('category_name', ''),
-                            group=stream.get('category_name', ''),
+                            category=category_name,
+                            group=category_name,
                             logo=stream.get('stream_icon', ''),
                             stream_id=str(stream.get('stream_id', '')),
                             tvg_id=stream.get('epg_channel_id', ''),
@@ -187,6 +234,9 @@ class XtreamSource(StreamSource):
         # hold the parameters
         params = self.base_params.copy()
         params['action'] = 'get_vod_streams'
+
+        # grab the category names, since the stream list only has the ids
+        categories = await self._fetch_categories('get_vod_categories')
         
         # try to get all vod streams
         try:
@@ -219,13 +269,16 @@ class XtreamSource(StreamSource):
                         base_name = stream.get('name', '')
                         display_name = f"{self.config.stream_name_prefix}{base_name}{self.config.stream_name_suffix}"
 
+                        # the stream list usually only has the category id, so look the name up
+                        category_name = stream.get('category_name') or categories.get(str(stream.get('category_id', '')), '')
+
                         # append the stream data
                         streams.append(StreamInfo(
                             name=base_name,
                             url=stream_url,
                             source_id=self.config.name,
-                            category=stream.get('category_name', ''),
-                            group=stream.get('category_name', ''),
+                            category=category_name,
+                            group=category_name,
                             logo=stream.get('stream_icon', ''),
                             stream_id=str(stream.get('stream_id', '')),
                             tvg_name=base_name,
@@ -254,6 +307,9 @@ class XtreamSource(StreamSource):
         # setup the parameters
         params = self.base_params.copy()
         params['action'] = 'get_series'
+
+        # grab the category names, since the series list only has the ids
+        categories = await self._fetch_categories('get_series_categories')
         
         # try to get all series streams
         try:
@@ -287,13 +343,16 @@ class XtreamSource(StreamSource):
                         base_name = f"{series_name} (Series)"
                         display_name = f"{self.config.stream_name_prefix}{series_name}{self.config.stream_name_suffix} (Series)"
 
+                        # the series list usually only has the category id, so look the name up
+                        category_name = series.get('category_name') or categories.get(str(series.get('category_id', '')), '')
+
                         # append to our stream info
                         streams.append(StreamInfo(
                             name=base_name,
                             url=f"{self.config.url}/series/{self.config.username}/{self.config.password}/{series_id}.ts",
                             source_id=self.config.name,
-                            category=series.get('category_name', ''),
-                            group=series.get('category_name', ''),
+                            category=category_name,
+                            group=category_name,
                             logo=series.get('cover', ''),
                             stream_id=str(series_id),
                             tvg_name=series_name,
