@@ -11,7 +11,7 @@ It implements the standard Xtream Codes API interface for IPTV player compatibil
 """
 
 # setup the imports
-import logging
+import logging, hashlib
 from fastapi import APIRouter, HTTPException, Request, Query
 from typing import Optional
 
@@ -20,6 +20,30 @@ logger = logging.getLogger(__name__)
 
 # setup the router
 router = APIRouter()
+
+
+"""
+Build a stable category ID
+Derived from the category name, so it survives restarts and doesn't collide.
+
+@param name: str Category name
+@return str: Category ID
+"""
+def get_category_id(name: str) -> str:
+    return str(int.from_bytes(hashlib.blake2b(name.encode('utf-8'), digest_size=6).digest(), 'big'))
+
+
+"""
+Limit a stream listing to one category
+
+@param items: list Stream listing in Xtream format
+@param category_id: str Category ID to keep, or None for everything
+@return list: Listing limited to the category
+"""
+def filter_by_category(items: list, category_id: Optional[str]) -> list:
+    if not category_id:
+        return items
+    return [item for item in items if item.get("category_id") == category_id]
 
 """
 Get restreamer instance from application state
@@ -57,6 +81,7 @@ stream listings, categories, and user information.
 @param username: str Xtream API username
 @param password: str Xtream API password
 @param action: str API action to perform
+@param category_id: str Optional category to limit stream listings to
 @return dict: Response data based on requested action
 @throws HTTPException: 503 if service not initialized, 401 if auth failed
 """
@@ -65,7 +90,8 @@ async def player_api(
     request: Request,
     username: Optional[str] = Query(None),
     password: Optional[str] = Query(None),
-    action: Optional[str] = Query(None)
+    action: Optional[str] = Query(None),
+    category_id: Optional[str] = Query(None)
 ):
     """Xtream Codes API endpoint"""
     restreamer = get_restreamer(request)
@@ -80,11 +106,11 @@ async def player_api(
         raise HTTPException(status_code=401, detail="Invalid credentials")
     
     if action == "get_live_streams":
-        return await get_live_streams(restreamer)
+        return filter_by_category(await get_live_streams(restreamer), category_id)
     elif action == "get_vod_streams":
-        return await get_vod_streams(restreamer)
+        return filter_by_category(await get_vod_streams(restreamer), category_id)
     elif action == "get_series":
-        return await get_series(restreamer)
+        return filter_by_category(await get_series(restreamer), category_id)
     elif action == "get_live_categories":
         return await get_live_categories(restreamer)
     elif action == "get_vod_categories":
@@ -137,7 +163,7 @@ async def get_live_streams(restreamer):
                 "epg_channel_id": primary_stream.epg_channel_id or "",
                 "added": "0",
                 "category_name": primary_stream.group or "Uncategorized",
-                "category_id": str(hash(primary_stream.group or "Uncategorized") % 10000),
+                "category_id": get_category_id(primary_stream.group or "Uncategorized"),
                 "series_no": None,
                 "live": "1",
                 "container_extension": "ts",
@@ -274,7 +300,7 @@ async def get_live_categories(restreamer):
             category = primary_stream.group or "Uncategorized"
             if category not in categories:
                 categories[category] = {
-                    "category_id": str(hash(category) % 10000),
+                    "category_id": get_category_id(category),
                     "category_name": category,
                     "parent_id": 0
                 }
@@ -303,7 +329,7 @@ async def get_vod_categories(restreamer):
             category = primary_stream.group or "Uncategorized"
             if category not in categories:
                 categories[category] = {
-                    "category_id": str(hash(category) % 10000),
+                    "category_id": get_category_id(category),
                     "category_name": category,
                     "parent_id": 0
                 }
@@ -331,7 +357,7 @@ async def get_series_categories(restreamer):
             category = primary_stream.group or "Uncategorized"
             if category not in categories:
                 categories[category] = {
-                    "category_id": str(hash(category) % 10000),
+                    "category_id": get_category_id(category),
                     "category_name": category,
                     "parent_id": 0
                 }
