@@ -101,11 +101,11 @@ class StreamAggregator:
                 # loop the streams in each source
                 for stream in source.streams.values():
 
-                    # check if it needs to be filtered
-                    if self.filter.should_include_stream(stream):
+                    # prepend the source's prefix to the name before filtering and grouping
+                    name = f"{source.config.stream_name_prefix}{stream.name}"
 
-                        # hold the stream name
-                        name = stream.name
+                    # check if it needs to be filtered
+                    if self.filter.should_include_stream(stream, name):
 
                         # now group create the new stream grouping if it's not already in the groups
                         if name not in self.grouped_streams:

@@ -71,14 +71,17 @@ class StreamFilter:
     @param stream: StreamInfo Stream to evaluate
     @return bool: True if stream should be included, False otherwise
     """
-    def should_include_stream(self, stream: StreamInfo) -> bool:
+    def should_include_stream(self, stream: StreamInfo, name: str = None) -> bool:
         
         # try the include patterns
         try:
 
+            # use the passed name when we have one, otherwise the stream's own
+            name = stream.name if name is None else name
+
             # for each pattern in the name excluder and return false if it exists
             for pattern in self.exclude_name_regex:
-                if pattern.search(stream.name):
+                if pattern.search(name):
                     return False
             
             # for each pattern in the stream excluder and return false if it exists
@@ -88,7 +91,7 @@ class StreamFilter:
                 
             # for each pattern in the name excluder and return false if it does exists
             if self.include_name_regex:
-                name_match = any(pattern.search(stream.name) 
+                name_match = any(pattern.search(name) 
                                for pattern in self.include_name_regex)
                 if not name_match:
                     return False
