@@ -85,6 +85,10 @@ class XtreamSource(StreamSource):
             # use our session to get the user data
             async with self.session.get(self.api_url, params=self.base_params) as resp:
 
+                # log anything that isn't a usable response
+                if resp.status not in (200, 206, 304):
+                    logger.warning(f"{self.config.name}: user info returned HTTP {resp.status}")
+
                 # if we have a valid response code
                 if resp.status in (200, 206, 304):
 
@@ -123,6 +127,10 @@ class XtreamSource(StreamSource):
 
             # utilize our session and get the categories
             async with self.session.get(self.api_url, params=params) as resp:
+
+                # log anything that isn't a usable response
+                if resp.status not in (200, 206, 304):
+                    logger.warning(f"{self.config.name}: categories ({action}) returned HTTP {resp.status}")
 
                 # make sure we have a valid response
                 if resp.status in (200, 206, 304):
@@ -169,6 +177,10 @@ class XtreamSource(StreamSource):
             # utilize our session and get all live streams
             async with self.session.get(self.api_url, params=params) as resp:
         
+                # log anything that isn't a usable response
+                if resp.status not in (200, 206, 304):
+                    logger.warning(f"{self.config.name}: live streams returned HTTP {resp.status}")
+                
                 # make sure we have a valid response
                 if resp.status in (200, 206, 304):
 
@@ -243,7 +255,11 @@ class XtreamSource(StreamSource):
 
             # utilize our session and get all live streams
             async with self.session.get(self.api_url, params=params) as resp:
-            
+
+                # log anything that isn't a usable response
+                if resp.status not in (200, 206, 304):
+                    logger.warning(f"{self.config.name}: VOD streams returned HTTP {resp.status}")
+
                 # make sure we have a valid response
                 if resp.status in (200, 206, 304):
             
@@ -316,6 +332,10 @@ class XtreamSource(StreamSource):
 
             # utilize our session and get all live streams
             async with self.session.get(self.api_url, params=params) as resp:
+
+                # log anything that isn't a usable response
+                if resp.status not in (200, 206, 304):
+                    logger.warning(f"{self.config.name}: series returned HTTP {resp.status}")
 
                 # make sure we have a valid response
                 if resp.status in (200, 206, 304):
