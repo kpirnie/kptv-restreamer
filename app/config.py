@@ -92,6 +92,7 @@ def load_config(config_path: str) -> AppConfig:
         max_total_connections=config_data.get('max_total_connections', 100),
         bind_host=config_data.get('bind_host', '0.0.0.0'),
         bind_port=config_data.get('bind_port', 8080),
+        user_agent=config_data.get('user_agent', AppConfig.user_agent),
         public_url=config_data.get('public_url', 'http://localhost:8080'),
         log_level=config_data.get('log_level', 'INFO'),
         xtream_auth=xtream_auth

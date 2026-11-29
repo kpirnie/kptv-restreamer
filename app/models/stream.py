@@ -102,6 +102,7 @@ class AppConfig:
     max_total_connections: int = 100
     bind_host: str = "0.0.0.0"
     bind_port: int = 8080
+    user_agent: str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     public_url: str = "http://localhost:8080"
     log_level: str = "INFO"
     xtream_auth: XtreamAuthConfig = field(default_factory=XtreamAuthConfig)

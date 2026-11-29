@@ -81,7 +81,11 @@ class StreamRestreamer:
         )
 
         # setup the session
-        self.session = aiohttp.ClientSession(timeout=timeout, connector=connector)
+        self.session = aiohttp.ClientSession(
+            timeout=timeout,
+            connector=connector,
+            headers={'User-Agent': self.config.user_agent}
+        )
         
         # setup the stream cache and start it up
         self.stream_cache = StreamCache(self.session, self.connection_manager)
