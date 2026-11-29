@@ -1,21 +1,34 @@
-# HLS Stream Restreamer
+# KPTV Stream Restreamer
+
+[![Build Main](https://img.shields.io/github/actions/workflow/status/kpirnie/kptv-restreamer/build.yml?branch=main&label=Main&logoColor=white&logo=github&labelColor=000&style=for-the-badge)](https://github.com/kpirnie/kptv-restreamer/actions/workflows/build.yml?query=branch%3Amain)
+[![Build Develop](https://img.shields.io/github/actions/workflow/status/kpirnie/kptv-restreamer/build.yml?branch=develop&logoColor=white&label=Develop&logo=github&labelColor=000&style=for-the-badge)](https://github.com/kpirnie/kptv-restreamer/actions/workflows/build.yml?query=branch%3Adevelop)
+[![GitHub Issues](https://img.shields.io/github/issues/kpirnie/kptv-restreamer?style=for-the-badge&logo=github&color=006400&logoColor=white&labelColor=000)](https://github.com/kpirnie/kptv-restreamer/issues)
+[![GitHub Security](https://img.shields.io/badge/Security-View-6495ED?link=https://github.com/kpirnie/kptv-restreamer/security&logoColor=white&style=for-the-badge&labelColor=000&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiBmaWxsPSJub25lIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjIiPjxwYXRoIGQ9Ik0xMiAyTDQgNXY2LjA5YzAgNS4wNSAzLjQxIDkuNzYgOCAxMC45MSA0LjU5LTEuMTUgOC01Ljg2IDgtMTAuOTFWNWwtOC0zeiIvPjwvc3ZnPg==)](https://github.com/kpirnie/kptv-restreamer/security)
+[![Last Commit](https://img.shields.io/github/last-commit/kpirnie/kptv-restreamer?style=for-the-badge&labelColor=000&logoColor=white&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIxLjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iMyIgeT0iNC41IiB3aWR0aD0iMTgiIGhlaWdodD0iMTYuNSIgcng9IjIiLz48bGluZSB4MT0iMyIgeTE9IjkuNSIgeDI9IjIxIiB5Mj0iOS41Ii8+PGxpbmUgeDE9IjgiIHkxPSIyLjUiIHgyPSI4IiB5Mj0iNi41Ii8+PGxpbmUgeDE9IjE2IiB5MT0iMi41IiB4Mj0iMTYiIHkyPSI2LjUiLz48L3N2Zz4=)](https://github.com/kpirnie/kptv-restreamer/commits/main)
+[![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg?style=for-the-badge&logo=opensourceinitiative&logoColor=white&labelColor=000)](LICENSE)
+[![Alpine](https://img.shields.io/badge/Base-Alpine%20Linux-0D597F?logo=alpinelinux&logoColor=white&style=for-the-badge&labelColor=000)](https://www.alpinelinux.org/)
+[![JSON](https://img.shields.io/badge/Min.%20JSON-1.0-000000?logo=json&logoColor=white&style=for-the-badge&labelColor=000)](https://www.json.org/)
+[![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white&style=for-the-badge&labelColor=000)](https://python.org)
+[![Discord](https://img.shields.io/badge/Discord-Join-blue?logo=discord&logoColor=white&style=for-the-badge&labelColor=000)](https://discord.gg/bd4Qan3PaN)
+[![Kevin Pirnie](https://img.shields.io/badge/-KevinPirnie.com-000d2d?style=for-the-badge&labelColor=000&logoColor=white&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIxLjgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+CiAgPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiLz4KICA8ZWxsaXBzZSBjeD0iMTIiIGN5PSIxMiIgcng9IjQuNSIgcnk9IjEwIi8+CiAgPGxpbmUgeDE9IjIiIHkxPSIxMiIgeDI9IjIyIiB5Mj0iMTIiLz4KICA8bGluZSB4MT0iNC41IiB5MT0iNi41IiB4Mj0iMTkuNSIgeTI9IjYuNSIvPgogIDxsaW5lIHgxPSI0LjUiIHkxPSIxNy41IiB4Mj0iMTkuNSIgeTI9IjE3LjUiLz4KPC9zdmc+Cg==)](https://kevinpirnie.com/)
+
 
 A high-performance Python application for aggregating and restreaming HLS/TS streams from multiple sources with automatic failover, connection management, and unified playlist generation.
 
 ## Features
 
-- **Multiple Source Support**: XStream Codes API and M3U playlist sources
+- **Multiple Source Support**: Xtream Codes API and M3U playlist sources
 - **Stream Aggregation**: Combines streams from multiple sources under unified channel names
-- **Automatic Failover**: Seamlessly switches between sources when streams fail
+- **Automatic Failover**: Tries another source for the same channel when a live upstream fails
 - **Connection Management**: Rate limiting and connection pooling per source
 - **Stream Filtering**: Regex-based filtering for including/excluding streams
 - **Stream Caching**: Single upstream connection per stream, served to multiple clients
 - **Per-Source Branding**: Customizable prefix/suffix for stream names from each source
 - **RESTful API**: Comprehensive API for monitoring and management
-- **Xtream Codes API**: Full Xtream Codes API compatibility for IPTV apps
+- **Xtream Codes API**: Xtream-compatible catalog and playback endpoints for IPTV apps
 - **Docker Support**: Full containerization with docker-compose
 - **Real-time Monitoring**: Health checks, status endpoints, and debugging tools
-- **EPG Support**: Aggregated XMLTV EPG data from all sources
+- **EPG Support**: Aggregates XMLTV guides, serves the last usable guide during provider failures, and keeps the first channel definition when guides reuse an ID for different channels.
 
 ## Quick Start
 
@@ -23,20 +36,15 @@ A high-performance Python application for aggregating and restreaming HLS/TS str
 
 1. Clone the repository:
 ```bash
-git clone <repository-url>
+git clone https://github.com/kpirnie/kptv-restreamer.git
 cd kptv-restreamer
 ```
 
-2. Create your configuration:
-```bash
-mkdir config
-cp config/config.yaml.example config/config.yaml
-# Edit config/config.yaml with your stream sources
-```
+2. Create `config/config.yaml` using the [configuration example](#configuration) below. Set `public_url` to the address clients use to reach the container, such as `http://localhost:9000` for local playback with the example port mapping.
 
 3. Run with Docker Compose:
 ```bash
-docker-compose up -d
+docker compose -f docker-compose-example.yaml up -d
 ```
 
 4. Access your streams:
@@ -46,7 +54,7 @@ docker-compose up -d
 
 ### Direct Installation
 
-1. Install Python 3.12+ and dependencies:
+1. Install Python 3.14 and dependencies:
 ```bash
 pip install -r requirements.txt
 ```
@@ -119,10 +127,12 @@ xtream_auth:
 
 #### Sources
 - **name**: Unique identifier for the source
-- **type**: `xtream` for XStream Codes API or `m3u` for M3U playlists
-- **url**: Base URL of the stream source
-- **username/password**: Credentials for XStream sources (required for `xtream` type)
+- **type**: `xtream` for Xtream Codes API or `m3u` for M3U playlists
+- **url**: An Xtream API base URL or M3U playlist URL. To configure equivalent endpoints for one provider, use `url: "https://a.example.org/playlist.m3u, https://b.example.org/playlist.m3u"`. A comma followed by another HTTP(S) URL separates endpoints. Percent-encode a literal comma if it would otherwise be interpreted as a separator.
+- **epg_url**: Optional explicit XMLTV URL. Xtream sources derive a guide URL for each endpoint when this setting is omitted.
+- **username/password**: Credentials for Xtream sources (required for `xtream` type)
 - **max_connections**: Maximum concurrent connections per source
+- **order**: Provider playback priority. Lower integers go first. The default is `0`, and providers with the same order are tried in the order listed in this file.
 - **refresh_interval**: How often to refresh the stream list (seconds)
 - **enabled**: Whether this source is active
 - **stream_name_prefix**: Text to prepend to all stream names from this source (optional)
@@ -139,6 +149,10 @@ All filter patterns use Python regex syntax:
 - **enabled**: Enable/disable Xtream API authentication
 - **username**: Username for Xtream API access
 - **password**: Password for Xtream API access
+- **max_failed_attempts**: Failed attempts allowed per client IP within the configured window. The default `0` disables throttling. When enabled, further authentication attempts return HTTP `429` with `Retry-After` until the window expires.
+- **failure_window_seconds**: Length of the failure window in seconds. The default is `60`.
+
+The limit is shared across the protected Xtream and native routes in each running process. Clients behind the same IP share the limit, so choose a threshold that accommodates shared networks. Behind a reverse proxy, the limit uses the client address supplied by Uvicorn.
 
 ## API Endpoints
 
@@ -164,20 +178,23 @@ All filter patterns use Python regex syntax:
 
 ### Xtream Codes API Endpoints
 
-The restreamer provides full Xtream Codes API compatibility:
+The restreamer keeps existing stream IDs when they identify a single catalog entry. When a name identifies different streams, the refreshed playlist publishes a separate ID for each entry. A saved native URL for an ambiguous name returns HTTP `409`; refresh the playlist to choose the intended entry. Live entries can share failover when they have the same name and channel ID, or the same name and group when no channel ID is supplied.
+
+The restreamer exposes these Xtream-compatible endpoints. Category IDs are generated deterministically from category names. Reopen the catalog in a client that cached IDs from an older version.
 
 - `GET /player_api.php` - Main Xtream API endpoint
   - `?action=get_live_streams` - Get all live streams
   - `?action=get_vod_streams` - Get all VOD content
   - `?action=get_series` - Get all series
+  - `?action=get_series_info&series_id=ID` - Get seasons and playable episodes for one Xtream series
   - `?action=get_live_categories` - Get live stream categories
   - `?action=get_vod_categories` - Get VOD categories
   - `?action=get_series_categories` - Get series categories
   - No action - Get user info
 
-- `GET /live/{username}/{password}/{stream_id}.ts` - Stream live content
+- `GET /live/{username}/{password}/{stream_id}.ts` - Stream live content. Request `.m3u8` for the provider's HLS rendition when available. If a `.ts` upstream request returns an HLS manifest, the restreamer serves a rewritten playlist with the HLS content type. The client must support HLS.
 - `GET /movie/{username}/{password}/{stream_id}.mp4` - Stream VOD content
-- `GET /series/{username}/{password}/{stream_id}.ts` - Stream series content
+- `GET /series/{username}/{password}/{episode_id}.{ext}` - Stream an episode using the ID and extension returned by `get_series_info`. Refresh the series details after a server restart to restore episode lookups.
 
 ### Response Examples
 
@@ -240,7 +257,7 @@ The restreamer provides full Xtream Codes API compatibility:
     {
       "stream_name": "CNN HD",
       "source_id": "primary_xtream",
-      "source_url": "http://provider.com/stream.ts",
+      "source_url": "[redacted]",
       "is_active": true,
       "consumer_count": 3,
       "consumers": [0, 1, 2],
@@ -259,6 +276,8 @@ The restreamer provides full Xtream Codes API compatibility:
 ```
 
 ## Docker Deployment
+
+GitHub Actions publishes images for Linux amd64 and arm64. The `main` branch publishes `:latest`, and `develop` publishes `:dev`. Both also publish an image tagged with the full commit SHA.
 
 ### Building the Image
 
@@ -306,16 +325,18 @@ The application implements intelligent stream caching to optimize connections:
 
 1. **Single Upstream Connection**: Only one connection per stream to the provider
 2. **Multiple Consumers**: Multiple clients can watch the same stream
-3. **Buffer Management**: In-memory circular buffer with configurable size
+3. **Buffer Management**: In-memory circular buffer of recent chunks
 4. **Automatic Cleanup**: Stale streams are automatically cleaned up
 
 ### Stream Aggregation
 The application groups streams by name across multiple sources, enabling automatic failover. When a client requests a stream:
 
-1. **Source Selection**: Available sources are prioritized by connection availability
+1. **Source Selection**: Providers are tried by ascending `order`, with `config.yaml` order breaking ties. Providers with no available connection slots are skipped.
 2. **Connection Management**: Respects per-source connection limits
 3. **Automatic Failover**: Switches to backup sources on connection failure
 4. **Cache Reuse**: If stream is already cached, serves from cache regardless of source
+
+New upstream connections rotate through each provider's eligible mirrors. The shared producer tries the provider's remaining mirrors before switching to another provider. Cached viewers reuse the producer without advancing rotation or taking another slot. A failed live mirror cools down for 30 seconds. When every matching mirror is cooling down, a new connection tries one mirror before moving to the next provider. Mirrors share the provider's credentials and connection limit. The first available catalog supplies the published entries, and another mirror is used only when its catalog contains a unique match by channel name, group, channel ID, and media type. Configure mirrors that carry the same content and compatible media.
 
 ### Connection Management
 - Global connection limit across all sources
@@ -325,9 +346,9 @@ The application groups streams by name across multiple sources, enabling automat
 - API call rate limiting per source
 
 ### Stream Types Supported
-- **HLS (.m3u8)**: HTTP Live Streaming playlists
+- **HLS (.m3u8)**: The server rewrites child playlists, media segments, initialization maps, and key URLs into expiring playback links. Playlist references and redirects must stay within the upstream origin or an explicit per-source `hls_allowed_origins` list, such as `["https://cdn.example.org"]`. Keep issued links private while they are valid.
 - **Transport Stream (.ts)**: MPEG-2 Transport Stream
-- **MP4**: Direct video files (VOD)
+- **MP4**: Direct video files use one upstream connection per viewer and forward byte-range requests when supported by the provider.
 - **Generic streams**: Any streamable content
 
 ## Monitoring and Debugging
@@ -347,7 +368,7 @@ curl http://localhost:8080/cache-status
 ```
 
 ### Stream Debugging
-Debug specific stream mappings and sources:
+Debug specific stream mappings and sources. The diagnostic endpoints redact upstream URLs and report connection failures with a generic message.
 
 ```bash
 # View all name mappings
@@ -361,7 +382,8 @@ curl http://localhost:8080/debug/grouped-streams
 ```
 
 ### Logs
-The application provides detailed logging:
+The application logs stream and connection events. The bundled CLI disables Uvicorn access logs because Xtream clients send credentials in request paths and query strings.
+
 - Stream cache creation and cleanup
 - Connection acquisition and release
 - Failover events
@@ -384,7 +406,7 @@ The application provides detailed logging:
 - Streams are automatically cached when first requested
 - Cached streams remain active while consumers are connected
 - Stale streams (no consumers for 60 seconds) are automatically cleaned up
-- Buffer size is fixed at 1000 chunks per stream
+- Each shared stream buffers up to 1,000 chunks or 8 MiB of media. A viewer that falls behind the retained data is disconnected.
 
 ### Resource Usage
 - The application uses async I/O for efficient connection handling
@@ -427,7 +449,7 @@ This would produce stream names like:
 
 ```bash
 # Clone repository
-git clone <repository-url>
+git clone https://github.com/kpirnie/kptv-restreamer.git
 cd kptv-restreamer
 
 # Create virtual environment
@@ -500,7 +522,6 @@ kptv-restreamer/
 
 **High memory usage**
 - Reduce the number of sources
-- Increase `refresh_interval` to cache streams longer
 - Monitor via `/cache-status` to see active cached streams
 - Each cached stream maintains a buffer - many concurrent streams = more memory
 
@@ -522,10 +543,10 @@ Set `log_level: "DEBUG"` in configuration for verbose logging.
 ## Security Considerations
 
 - Keep configuration files secure (contains credentials)
-- Use environment variables for sensitive data in production
+- Restrict access to the YAML configuration file and keep it out of version control
 - Consider running behind a reverse proxy (nginx, apache)
 - Regularly update dependencies
-- Use Xtream API authentication when exposing to external networks
+- Set `protect_native_routes: true` together with `xtream_auth.enabled: true` to require the configured Xtream account over HTTP Basic on native playlist, playback, EPG, status, and diagnostic routes. With protection enabled, `/xmltv.php` accepts the Xtream account in its usual `username` and `password` query parameters. Use TLS when sending credentials.
 - Review and restrict network access to the service
 
 ## License
@@ -540,4 +561,3 @@ Built with:
 - [uvicorn](https://www.uvicorn.org/) - ASGI server
 - [PyYAML](https://pyyaml.org/) - YAML parser
 - [Pydantic](https://pydantic.dev/) - Data validation
-
