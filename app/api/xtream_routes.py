@@ -14,6 +14,7 @@ It implements the standard Xtream Codes API interface for IPTV player compatibil
 import logging, hashlib, hmac
 from fastapi import APIRouter, HTTPException, Request, Query
 from typing import Optional
+from app.models import StreamInfo
 
 # setup the logger
 logger = logging.getLogger(__name__)
@@ -125,44 +126,41 @@ async def player_api(
         # Return user info when no action specified
         return get_user_info(restreamer, username)
 
+def get_stream_type(stream: StreamInfo) -> str:
+    """Classify a stream consistently for Xtream listings and playback."""
+    path = stream.url.split("?", 1)[0].lower()
+    if "(Series)" in stream.name or "/series/" in path:
+        return "series"
+    if "/movie/" in path or path.endswith((".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm")):
+        return "vod"
+    return "live"
+
+
 """
 Get all live streams in Xtream format
 
 Returns live streams formatted for Xtream Codes API compatibility.
-FIXED: Now uses original Xtream stream_id from the source
+Exports each distinct upstream stream.
 
 @param restreamer: StreamRestreamer Restreamer instance
 @return list: Formatted live streams data
 """
 async def get_live_streams(restreamer):
     """Get all live streams in Xtream format"""
-    grouped_streams = restreamer.aggregator.get_grouped_streams()
     streams = []
     
-    for name, stream_list in grouped_streams.items():
-        primary_stream = stream_list[0]
-        
-        # Use the original Xtream stream_id if available, otherwise generate one
-        if primary_stream.stream_id:
-            xtream_stream_id = primary_stream.stream_id
-        else:
-            # For non-Xtream sources, use the internal mapped ID
-            xtream_stream_id = await restreamer.name_mapper.get_stream_id(name)
+    for xtream_stream_id, primary_stream in restreamer.aggregator.stream_variants.items():
+        name = primary_stream.name
 
         # Use the display_name from the stream (already has prefix/suffix applied)
         display_name = primary_stream.display_name if primary_stream.display_name else name
 
-        # Only include live streams - check the actual URL pattern from source
-        is_series = "(Series)" in name
-        is_from_vod_endpoint = '/movie/' in primary_stream.url or any(ext in primary_stream.url.lower() for ext in ['.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm'])
-        is_from_series_endpoint = '/series/' in primary_stream.url
-
-        if not is_series and not is_from_vod_endpoint and not is_from_series_endpoint:
+        if get_stream_type(primary_stream) == "live":
             streams.append({
                 "num": len(streams) + 1,
                 "name": display_name,
                 "stream_type": "live",
-                "stream_id": xtream_stream_id,  # Use the original Xtream ID
+                "stream_id": xtream_stream_id,
                 "stream_icon": primary_stream.logo or "",
                 "epg_channel_id": primary_stream.epg_channel_id or "",
                 "added": "0",
@@ -183,42 +181,33 @@ async def get_live_streams(restreamer):
 Get all VOD streams in Xtream format
 
 Returns video-on-demand streams formatted for Xtream Codes API.
-FIXED: Now uses original Xtream stream_id from the source
+Exports each distinct upstream stream.
 
 @param restreamer: StreamRestreamer Restreamer instance
 @return list: Formatted VOD streams data
 """
 async def get_vod_streams(restreamer):
     """Get all VOD streams in Xtream format"""
-    grouped_streams = restreamer.aggregator.get_grouped_streams()
     streams = []
     
-    for name, stream_list in grouped_streams.items():
-        primary_stream = stream_list[0]
-        
-        # Use the original Xtream stream_id if available
-        if primary_stream.stream_id:
-            xtream_stream_id = primary_stream.stream_id
-        else:
-            xtream_stream_id = await restreamer.name_mapper.get_stream_id(name)
+    for xtream_stream_id, primary_stream in restreamer.aggregator.stream_variants.items():
+        name = primary_stream.name
 
         # Use the display_name from the stream (already has prefix/suffix applied)
         display_name = primary_stream.display_name if primary_stream.display_name else name
         
-        # Only include VOD streams - check if from movie endpoint
-        is_from_vod_endpoint = '/movie/' in primary_stream.url or any(ext in primary_stream.url.lower() for ext in ['.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm'])
-        if is_from_vod_endpoint and "(Series)" not in name:
+        if get_stream_type(primary_stream) == "vod":
             streams.append({
                 "num": len(streams) + 1,
                 "name": display_name,
                 "stream_type": "movie",
-                "stream_id": xtream_stream_id,  # Use the original Xtream ID
+                "stream_id": xtream_stream_id,
                 "stream_icon": primary_stream.logo or "",
                 "rating": "0",
                 "rating_5based": 0,
                 "added": "0",
                 "category_name": primary_stream.group or "Uncategorized",
-                "category_id": str(hash(primary_stream.group or "Uncategorized") % 10000),
+                "category_id": get_category_id(primary_stream.group or "Uncategorized"),
                 "container_extension": "mp4",
                 "custom_sid": "",
                 "direct_source": ""
@@ -230,27 +219,19 @@ async def get_vod_streams(restreamer):
 Get all series in Xtream format
 
 Returns series content formatted for Xtream Codes API.
-FIXED: Now uses original Xtream stream_id from the source
+Exports each distinct upstream stream.
 
 @param restreamer: StreamRestreamer Restreamer instance
 @return list: Formatted series data
 """
 async def get_series(restreamer):
     """Get all series in Xtream format"""
-    grouped_streams = restreamer.aggregator.get_grouped_streams()
     series = []
     
-    for name, stream_list in grouped_streams.items():
-        primary_stream = stream_list[0]
+    for xtream_stream_id, primary_stream in restreamer.aggregator.stream_variants.items():
+        name = primary_stream.name
         
-        # Only include series - check both the name marker and the URL pattern
-        is_from_series_endpoint = '/series/' in primary_stream.url
-        if "(Series)" in name or is_from_series_endpoint:
-            # Use the original Xtream stream_id if available
-            if primary_stream.stream_id:
-                xtream_stream_id = primary_stream.stream_id
-            else:
-                xtream_stream_id = await restreamer.name_mapper.get_stream_id(name)
+        if get_stream_type(primary_stream) == "series":
             
             # Use the display_name from the stream (already has prefix/suffix applied)
             # Remove the " (Series)" suffix that was added during fetch
@@ -262,7 +243,7 @@ async def get_series(restreamer):
             series.append({
                 "num": len(series) + 1,
                 "name": display_name,
-                "series_id": xtream_stream_id,  # Use the original Xtream ID
+                "series_id": xtream_stream_id,
                 "cover": primary_stream.logo or "",
                 "plot": "",
                 "cast": "",
@@ -275,7 +256,7 @@ async def get_series(restreamer):
                 "backdrop_path": [],
                 "youtube_trailer": "",
                 "episode_run_time": "0",
-                "category_id": str(hash(primary_stream.group or "Uncategorized") % 10000),
+                "category_id": get_category_id(primary_stream.group or "Uncategorized"),
                 "category_name": primary_stream.group or "Uncategorized"
             })
     
@@ -291,16 +272,10 @@ Returns live stream categories for Xtream Codes API.
 """
 async def get_live_categories(restreamer):
     """Get all live stream categories"""
-    grouped_streams = restreamer.aggregator.get_grouped_streams()
     categories = {}
     
-    for name, stream_list in grouped_streams.items():
-        primary_stream = stream_list[0]
-        
-        # Only count live streams
-        is_series = "(Series)" in name
-        is_vod = any(ext in primary_stream.url.lower() for ext in ['.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm'])
-        if not is_series and not is_vod:
+    for primary_stream in restreamer.aggregator.stream_variants.values():
+        if get_stream_type(primary_stream) == "live":
             category = primary_stream.group or "Uncategorized"
             if category not in categories:
                 categories[category] = {
@@ -321,15 +296,10 @@ Returns video-on-demand categories for Xtream Codes API.
 """
 async def get_vod_categories(restreamer):
     """Get all VOD categories"""
-    grouped_streams = restreamer.aggregator.get_grouped_streams()
     categories = {}
     
-    for name, stream_list in grouped_streams.items():
-        primary_stream = stream_list[0]
-        
-        # Only count VOD streams
-        is_vod = any(ext in primary_stream.url.lower() for ext in ['.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm'])
-        if is_vod and "(Series)" not in name:
+    for primary_stream in restreamer.aggregator.stream_variants.values():
+        if get_stream_type(primary_stream) == "vod":
             category = primary_stream.group or "Uncategorized"
             if category not in categories:
                 categories[category] = {
@@ -350,14 +320,10 @@ Returns series categories for Xtream Codes API.
 """
 async def get_series_categories(restreamer):
     """Get all series categories"""
-    grouped_streams = restreamer.aggregator.get_grouped_streams()
     categories = {}
     
-    for name, stream_list in grouped_streams.items():
-        primary_stream = stream_list[0]
-        
-        # Only count series
-        if "(Series)" in name:
+    for primary_stream in restreamer.aggregator.stream_variants.values():
+        if get_stream_type(primary_stream) == "series":
             category = primary_stream.group or "Uncategorized"
             if category not in categories:
                 categories[category] = {
@@ -538,6 +504,10 @@ Helper function to map Xtream stream IDs back to internal IDs
 """
 async def find_internal_stream_id(restreamer, xtream_id: str, stream_type: str) -> Optional[str]:
     """Map Xtream stream ID to internal stream ID"""
+    variant = restreamer.aggregator.stream_variants.get(xtream_id)
+    if variant is not None:
+        return xtream_id if get_stream_type(variant) == stream_type else None
+
     grouped_streams = restreamer.aggregator.get_grouped_streams()
     
     for name, stream_list in grouped_streams.items():

@@ -76,17 +76,12 @@ class StreamService:
     """
     async def get_m3u8_playlist(self) -> str:
         
-        # get the grouped streams
-        grouped_streams = self.aggregator.get_grouped_streams()
-        
         # set the first line that we need to output
         lines = [f'#EXTM3U url-tvg="{self.config.public_url.rstrip("/")}/epg.xml"']
         
-        # loop over each stream in the groups
-        for name, streams in grouped_streams.items():
-
-            # set and hold the primary stream
-            primary_stream = streams[0]
+        # export every distinct upstream stream
+        for stream_id, primary_stream in self.aggregator.stream_variants.items():
+            name = primary_stream.name
 
             # Use the display_name from the stream (already has prefix/suffix applied)
             display_name = primary_stream.display_name or name
@@ -121,7 +116,6 @@ class StreamService:
             lines.append(extinf)
             
             # grab our stream id and the full url
-            stream_id = await self.name_mapper.get_stream_id(name)
             full_url = f"{self.config.public_url.rstrip('/')}/stream/{stream_id}"
             
             # append the streams url line
@@ -228,8 +222,16 @@ class StreamService:
     """
     async def _open_stream(self, stream_id: str) -> tuple[StreamingResponse, str]:
         """Stream content using cache with active failover"""
-        stream_name = await self.resolve_stream_name(stream_id)
-        target_streams, stream_name = self.get_target_streams(stream_name)
+        # variant playback has its own upstream and cache entry
+        variant = self.aggregator.stream_variants.get(stream_id)
+        if variant is not None:
+            stream_name = variant.name
+            target_streams = [variant]
+            cache_key = stream_id
+        else:
+            stream_name = await self.resolve_stream_name(stream_id)
+            target_streams, stream_name = self.get_target_streams(stream_name)
+            cache_key = stream_name
         
         logger.info(f"Request for stream '{stream_name}' with {len(target_streams)} sources")
         
@@ -242,7 +244,7 @@ class StreamService:
             source_id = stream.source_id
             
             # if it's already cached and healthy we can share it, otherwise make sure we can open a new connection
-            if not self.stream_cache.has_active_stream(stream_name) and \
+            if not self.stream_cache.has_active_stream(cache_key) and \
                not await self.connection_manager.can_acquire_connection(source_id):
                 logger.debug(f"Source {source_id} at connection limit, trying next")
                 continue
@@ -250,7 +252,7 @@ class StreamService:
             try:
                 urls = self._get_stream_urls(stream)
                 cached_stream = await self.stream_cache.get_or_create_stream(
-                    stream_name=stream_name,
+                    stream_name=cache_key,
                     stream_url=urls[0],
                     source_id=source_id,
                     media_type=self._get_media_type(stream.url),

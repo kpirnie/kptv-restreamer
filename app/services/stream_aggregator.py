@@ -11,7 +11,8 @@ It handles source management, stream filtering, and grouping by stream name.
 """
 
 # fire up the imports
-import asyncio, logging
+import asyncio, json, logging
+from hashlib import sha256
 from typing import Dict, List
 from app.models import StreamInfo
 from app.services.stream_filter import StreamFilter
@@ -38,6 +39,7 @@ class StreamAggregator:
         self.sources: Dict[str, any] = {}
         self.filter = stream_filter
         self.grouped_streams: Dict[str, List[StreamInfo]] = {}
+        self.stream_variants: Dict[str, StreamInfo] = {}
         self._lock = asyncio.Lock()
 
     """
@@ -90,6 +92,8 @@ class StreamAggregator:
 
             # clear the initial groupings
             self.grouped_streams.clear()
+            self.stream_variants.clear()
+            seen_pairs = set()
             
             # for each source we have, in provider order
             for source in sorted(self.sources.values(), key=lambda s: s.config.order):
@@ -106,6 +110,15 @@ class StreamAggregator:
 
                     # check if it needs to be filtered
                     if self.filter.should_include_stream(stream, name):
+
+                        # identify each distinct stream without exposing its upstream url
+                        pair = (name, stream.url)
+                        if pair in seen_pairs:
+                            continue
+                        seen_pairs.add(pair)
+                        identity = json.dumps(pair).encode()
+                        variant_id = f"variant-{sha256(identity).hexdigest()}"
+                        self.stream_variants[variant_id] = stream
 
                         # now group create the new stream grouping if it's not already in the groups
                         if name not in self.grouped_streams:
