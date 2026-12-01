@@ -314,6 +314,50 @@ class XtreamSource(StreamSource):
         return streams
 
     """
+    Fetch season and episode information from Xtream API
+
+    @param series_id: str Original provider series identifier
+    @return dict: Series information, seasons, and episodes
+    """
+    async def fetch_series_info(self, series_id: str) -> Dict[str, Any]:
+
+        # setup the parameters
+        params = self.base_params.copy()
+        params['action'] = 'get_series_info'
+        params['series_id'] = series_id
+
+        # acquire a provider connection
+        if self.connection_manager:
+            if not await self.connection_manager.acquire_connection(self.config.name):
+                return {}
+
+        try:
+
+            # fetch the series information
+            async with self.session.get(self.api_url, params=params) as resp:
+
+                if resp.status != 200:
+                    logger.warning(f"{self.config.name}: series info returned HTTP {resp.status}")
+                    return {}
+
+                # validate the response
+                data = await resp.json()
+
+                if isinstance(data, dict) and isinstance(data.get('episodes'), (dict, list)):
+                    return data
+
+        except Exception as e:
+            logger.error(f"{self.config.name}: failed to fetch series info ({type(e).__name__})")
+
+        finally:
+
+            # release the provider connection
+            if self.connection_manager:
+                await self.connection_manager.release_connection(self.config.name)
+
+        return {}
+
+    """
     Fetch series from Xtream API
     
     Retrieves all available TV series from the provider.
