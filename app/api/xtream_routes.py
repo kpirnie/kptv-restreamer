@@ -96,7 +96,8 @@ async def player_api(
     username: Optional[str] = Query(None),
     password: Optional[str] = Query(None),
     action: Optional[str] = Query(None),
-    category_id: Optional[str] = Query(None)
+    category_id: Optional[str] = Query(None),
+    series_id: Optional[str] = Query(None)
 ):
     """Xtream Codes API endpoint"""
     restreamer = get_restreamer(request)
@@ -116,6 +117,10 @@ async def player_api(
         return filter_by_category(await get_vod_streams(restreamer), category_id)
     elif action == "get_series":
         return filter_by_category(await get_series(restreamer), category_id)
+    elif action == "get_series_info":
+        if not series_id:
+            raise HTTPException(status_code=400, detail="Missing series ID")
+        return await get_series_info(restreamer, series_id)
     elif action == "get_live_categories":
         return await get_live_categories(restreamer)
     elif action == "get_vod_categories":
