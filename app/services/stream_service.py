@@ -457,12 +457,24 @@ class StreamService:
         client_id = secrets.token_urlsafe(16)
         stop = asyncio.Event()
         closed = asyncio.Event()
+        # retain the upstream response cleanup callback
+        upstream_background = response.background
 
         async def release():
             async def finish() -> None:
-                await self.connection_manager.release_client()
-                self.clients.pop(client_id, None)
-                closed.set()
+
+                try:
+
+                    # release any upstream resources
+                    if upstream_background is not None:
+                        await upstream_background()
+
+                finally:
+
+                    # release the downstream client connection
+                    await self.connection_manager.release_client()
+                    self.clients.pop(client_id, None)
+                    closed.set()
 
             nonlocal release_task
             if release_task is None:
