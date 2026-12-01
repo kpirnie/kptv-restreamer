@@ -12,6 +12,7 @@ It manages playlist generation, stream resolution, failover logic, and content s
 
 # setup the imports
 import logging, asyncio
+import aiohttp
 import secrets, time
 from contextlib import aclosing
 from typing import Optional
@@ -315,6 +316,117 @@ class StreamService:
         logger.error(error_msg)
         raise HTTPException(status_code=503, detail=error_msg)
 
+    """
+    Open an independent episode stream
+
+    Supports byte-range requests without utilizing the live stream cache.
+
+    @param episode: StreamInfo Resolved upstream episode
+    @param range_header: str Optional client byte range
+    @return tuple: Streaming response and episode name
+    """
+    async def _open_episode(
+        self,
+        episode: StreamInfo,
+        range_header: Optional[str] = None
+    ) -> tuple[StreamingResponse, str]:
+
+        # acquire a provider connection
+        if not await self.connection_manager.try_acquire_connection(episode.source_id):
+            raise HTTPException(status_code=503, detail="Provider connection limit reached")
+
+        # setup the upstream headers
+        headers = {"Accept-Encoding": "identity"}
+
+        if range_header:
+            headers["Range"] = range_header
+
+        upstream = None
+
+        # release the upstream connection only once
+        release_task = None
+
+        async def release():
+
+            nonlocal release_task
+
+            if release_task is None:
+
+                if upstream is not None:
+                    upstream.close()
+
+                release_task = asyncio.create_task(
+                    self.connection_manager.release_connection(episode.source_id)
+                )
+
+            await asyncio.shield(release_task)
+
+        try:
+
+            # try each configured provider URL
+            for url in self._get_stream_urls(episode):
+
+                try:
+                    upstream = await self.session.get(
+                        url,
+                        headers=headers,
+                        allow_redirects=True,
+                        auto_decompress=False,
+                        timeout=aiohttp.ClientTimeout(
+                            total=None,
+                            connect=15,
+                            sock_read=30
+                        )
+                    )
+
+                    if upstream.status in (200, 206, 416):
+                        break
+
+                    upstream.close()
+                    upstream = None
+
+                except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+                    logger.warning(f"Episode source failed: {type(e).__name__}")
+
+            if upstream is None:
+                raise HTTPException(status_code=502, detail="Episode source unavailable")
+
+            # forward only the necessary response headers
+            response_headers = {
+                key: upstream.headers[key]
+                for key in (
+                    "Content-Type",
+                    "Content-Length",
+                    "Content-Range",
+                    "Content-Encoding",
+                    "Accept-Ranges"
+                )
+                if key in upstream.headers
+            }
+
+            # prevent intermediary caching
+            response_headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+
+            # stream directly to the requesting client
+            async def generate():
+                try:
+                    async for chunk in upstream.content.iter_chunked(65536):
+                        yield chunk
+                finally:
+                    await release()
+
+            response = StreamingResponse(
+                generate(),
+                status_code=upstream.status,
+                headers=response_headers,
+                background=BackgroundTask(release)
+            )
+
+            return response, episode.name
+
+        except BaseException:
+            await release()
+            raise
 
     """
     Stream content with a client connection limit
@@ -324,7 +436,7 @@ class StreamService:
     @return StreamingResponse: Streaming response with content
     @throws HTTPException: 503 if the client limit is reached or all sources fail, 404 if stream not found
     """
-    async def stream_content(self, stream_id: str, client_ip: str | None = None, episode: Optional[StreamInfo] = None):
+    async def stream_content(self, stream_id: str, client_ip: str | None = None, episode: Optional[StreamInfo] = None, range_header: Optional[str] = None):
 
         # only allow so many clients to pull from us
         if not await self.connection_manager.try_acquire_client():
@@ -332,7 +444,10 @@ class StreamService:
 
         # open the stream, giving the slot back if that fails
         try:
-            response, stream_name = await self._open_stream(stream_id, episode)
+            if episode is not None:
+                response, stream_name = await self._open_episode(episode, range_header)
+            else:
+                response, stream_name = await self._open_stream(stream_id)
         except BaseException:
             await self.connection_manager.release_client()
             raise
