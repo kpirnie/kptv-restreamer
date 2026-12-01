@@ -560,7 +560,8 @@ async def stream_live(
         return await restreamer.stream_service.stream_content(
             stream_id,
             request.client.host if request.client else "",
-            episode
+            episode,
+            request.headers.get("range")
         )
     
     # Find the stream by original Xtream ID
