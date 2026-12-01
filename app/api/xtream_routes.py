@@ -292,22 +292,14 @@ Get series information from an upstream Xtream provider
 """
 async def get_series_info(restreamer, series_id: str):
 
-    # retrieve the grouped streams
-    grouped_streams = restreamer.aggregator.get_grouped_streams()
+    # resolve the requested series variant
+    variant = restreamer.aggregator.stream_variants.get(series_id)
 
-    for name, stream_list in grouped_streams.items():
+    if variant is None or get_stream_type(variant) != "series":
+        raise HTTPException(status_code=404, detail="Series not found")
 
-        # only process series
-        primary_stream = stream_list[0]
-
-        if "(Series)" not in name and '/series/' not in primary_stream.url:
-            continue
-
-        # resolve the exposed series identifier
-        xtream_id = primary_stream.stream_id or await restreamer.name_mapper.get_stream_id(name)
-
-        if str(xtream_id) != series_id:
-            continue
+    # preserve the selected provider
+    for stream_list in [[variant]]:
 
         # try each provider in the series group
         for stream in stream_list:
@@ -365,7 +357,6 @@ async def get_series_info(restreamer, series_id: str):
 
         raise HTTPException(status_code=502, detail="Unable to retrieve series information")
 
-    raise HTTPException(status_code=404, detail="Series not found")
 
 """
 Get all live stream categories
