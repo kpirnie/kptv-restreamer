@@ -20,6 +20,7 @@ from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
 from app.models import AppConfig
+from app.models import StreamInfo
 from app.services import (
     ConnectionManager,
     StreamCache,
@@ -220,10 +221,10 @@ class StreamService:
     @return StreamingResponse: Streaming response with content
     @throws HTTPException: 503 if all sources fail, 404 if stream not found
     """
-    async def _open_stream(self, stream_id: str) -> tuple[StreamingResponse, str]:
+    async def _open_stream(self, stream_id: str, episode: Optional[StreamInfo] = None) -> tuple[StreamingResponse, str]:
         """Stream content using cache with active failover"""
         # variant playback has its own upstream and cache entry
-        variant = self.aggregator.stream_variants.get(stream_id)
+        variant = episode if episode is not None else self.aggregator.stream_variants.get(stream_id)
         if variant is not None:
             stream_name = variant.name
             target_streams = [variant]
@@ -323,7 +324,7 @@ class StreamService:
     @return StreamingResponse: Streaming response with content
     @throws HTTPException: 503 if the client limit is reached or all sources fail, 404 if stream not found
     """
-    async def stream_content(self, stream_id: str, client_ip: str | None = None):
+    async def stream_content(self, stream_id: str, client_ip: str | None = None, episode: Optional[StreamInfo] = None):
 
         # only allow so many clients to pull from us
         if not await self.connection_manager.try_acquire_client():
@@ -331,7 +332,7 @@ class StreamService:
 
         # open the stream, giving the slot back if that fails
         try:
-            response, stream_name = await self._open_stream(stream_id)
+            response, stream_name = await self._open_stream(stream_id, episode)
         except BaseException:
             await self.connection_manager.release_client()
             raise
