@@ -268,6 +268,20 @@ async def get_series(restreamer):
     return series
 
 """
+Generate a stable episode identifier
+
+@param source_id: str Provider source identifier
+@param series_id: str Original provider series identifier
+@param episode_id: str Original provider episode identifier
+@return str: Unique episode identifier
+"""
+def get_episode_id(source_id: str, series_id: str, episode_id: str) -> str:
+
+    # generate a stable identifier across providers and restarts
+    value = f"{source_id}:{series_id}:{episode_id}"
+    return hashlib.sha256(value.encode('utf-8')).hexdigest()
+
+"""
 Get series information from an upstream Xtream provider
 
 @param restreamer: StreamRestreamer Restreamer instance
