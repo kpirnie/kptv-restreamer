@@ -268,6 +268,50 @@ async def get_series(restreamer):
     return series
 
 """
+Get series information from an upstream Xtream provider
+
+@param restreamer: StreamRestreamer Restreamer instance
+@param series_id: str Requested series identifier
+@return dict: Series information, seasons, and episodes
+"""
+async def get_series_info(restreamer, series_id: str):
+
+    # retrieve the grouped streams
+    grouped_streams = restreamer.aggregator.get_grouped_streams()
+
+    for name, stream_list in grouped_streams.items():
+
+        # only process series
+        primary_stream = stream_list[0]
+
+        if "(Series)" not in name and '/series/' not in primary_stream.url:
+            continue
+
+        # resolve the exposed series identifier
+        xtream_id = primary_stream.stream_id or await restreamer.name_mapper.get_stream_id(name)
+
+        if str(xtream_id) != series_id:
+            continue
+
+        # try each provider in the series group
+        for stream in stream_list:
+
+            source = restreamer.aggregator.sources.get(stream.source_id)
+
+            if not source or not hasattr(source, 'fetch_series_info') or not stream.stream_id:
+                continue
+
+            # retrieve the upstream episode information
+            data = await source.fetch_series_info(str(stream.stream_id))
+
+            if data.get('episodes'):
+                return data
+
+        raise HTTPException(status_code=502, detail="Unable to retrieve series information")
+
+    raise HTTPException(status_code=404, detail="Series not found")
+
+"""
 Get all live stream categories
 
 Returns live stream categories for Xtream Codes API.
