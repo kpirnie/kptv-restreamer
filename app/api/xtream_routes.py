@@ -515,54 +515,6 @@ async def stream_live(
     
     if not check_auth(restreamer, username, password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
-
-    # resolve the persistent episode mapping
-    mapping = episode_store.get(stream_id)
-
-    if mapping is not None:
-
-        # resolve the original provider
-        source = restreamer.aggregator.sources.get(mapping['source_id'])
-
-        if source is None or not source.config.enabled:
-            raise HTTPException(status_code=404, detail="Episode source unavailable")
-
-        # verify the parent series is still available and permitted
-        parent = next((
-            stream for stream in restreamer.aggregator.stream_variants.values()
-            if stream.source_id == mapping['source_id']
-            and str(stream.stream_id) == mapping['series_id']
-            and get_stream_type(stream) == "series"
-        ), None)
-
-        if parent is None:
-            raise HTTPException(status_code=404, detail="Episode series unavailable")
-
-        # validate the stored upstream identifiers
-        episode_id = mapping['episode_id']
-        extension = mapping['extension']
-
-        if not episode_id or not all(c.isascii() and (c.isalnum() or c in '-_') for c in episode_id):
-            raise HTTPException(status_code=502, detail="Invalid upstream episode identifier")
-
-        if not extension or not extension.isascii() or not extension.isalnum():
-            raise HTTPException(status_code=502, detail="Invalid episode extension")
-
-        # construct the upstream episode stream
-        episode = StreamInfo(
-            name=f"{parent.name} - Episode {episode_id}",
-            url=f"{source.config.url.rstrip('/')}/series/{source.config.username}/{source.config.password}/{episode_id}.{extension}",
-            source_id=mapping['source_id'],
-            stream_id=episode_id
-        )
-
-        # utilize the existing stream service
-        return await restreamer.stream_service.stream_content(
-            stream_id,
-            request.client.host if request.client else "",
-            episode,
-            request.headers.get("range")
-        )
     
     # Find the stream by original Xtream ID
     internal_stream_id = await find_internal_stream_id(restreamer, stream_id, "live")
@@ -635,6 +587,54 @@ async def stream_series(
     
     if not check_auth(restreamer, username, password):
         raise HTTPException(status_code=401, detail="Invalid credentials")
+
+    # resolve the persistent episode mapping
+    mapping = episode_store.get(stream_id)
+
+    if mapping is not None:
+
+        # resolve the original provider
+        source = restreamer.aggregator.sources.get(mapping['source_id'])
+
+        if source is None or not source.config.enabled:
+            raise HTTPException(status_code=404, detail="Episode source unavailable")
+
+        # verify the parent series is still available and permitted
+        parent = next((
+            stream for stream in restreamer.aggregator.stream_variants.values()
+            if stream.source_id == mapping['source_id']
+            and str(stream.stream_id) == mapping['series_id']
+            and get_stream_type(stream) == "series"
+        ), None)
+
+        if parent is None:
+            raise HTTPException(status_code=404, detail="Episode series unavailable")
+
+        # validate the stored upstream identifiers
+        episode_id = mapping['episode_id']
+        extension = mapping['extension']
+
+        if not episode_id or not all(c.isascii() and (c.isalnum() or c in '-_') for c in episode_id):
+            raise HTTPException(status_code=502, detail="Invalid upstream episode identifier")
+
+        if not extension or not extension.isascii() or not extension.isalnum():
+            raise HTTPException(status_code=502, detail="Invalid episode extension")
+
+        # construct the upstream episode stream
+        episode = StreamInfo(
+            name=f"{parent.name} - Episode {episode_id}",
+            url=f"{source.config.url.rstrip('/')}/series/{source.config.username}/{source.config.password}/{episode_id}.{extension}",
+            source_id=mapping['source_id'],
+            stream_id=episode_id
+        )
+
+        # utilize the existing stream service
+        return await restreamer.stream_service.stream_content(
+            stream_id,
+            request.client.host if request.client else "",
+            episode,
+            request.headers.get("range")
+        )
     
     # Find the stream by original Xtream ID
     internal_stream_id = await find_internal_stream_id(restreamer, stream_id, "series")
