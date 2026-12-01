@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 # setup the router
 router = APIRouter()
 
+# hold the upstream episode mappings
+episode_mappings = {}
 
 """
 Build a stable category ID
@@ -319,6 +321,46 @@ async def get_series_info(restreamer, series_id: str):
             data = await source.fetch_series_info(str(stream.stream_id))
 
             if data.get('episodes'):
+
+                # normalize the season collection
+                seasons = data['episodes']
+                if isinstance(seasons, dict):
+                    seasons = seasons.values()
+
+                # map each episode to its upstream provider
+                for episodes in seasons:
+
+                    if not isinstance(episodes, list):
+                        continue
+
+                    for episode in episodes:
+
+                        if not isinstance(episode, dict):
+                            continue
+
+                        original_id = str(episode.get('id') or '')
+
+                        if not original_id:
+                            continue
+
+                        episode_id = get_episode_id(
+                            stream.source_id,
+                            str(stream.stream_id),
+                            original_id
+                        )
+
+                        # retain the original provider information
+                        episode_mappings[episode_id] = {
+                            'source_id': stream.source_id,
+                            'series_id': str(stream.stream_id),
+                            'episode_id': original_id,
+                            'extension': episode.get('container_extension') or 'mkv'
+                        }
+
+                        # expose our identifier without upstream credentials
+                        episode['id'] = episode_id
+                        episode['direct_source'] = ''
+
                 return data
 
         raise HTTPException(status_code=502, detail="Unable to retrieve series information")
