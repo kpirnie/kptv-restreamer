@@ -14,6 +14,7 @@ It implements the standard Xtream Codes API interface for IPTV player compatibil
 import logging, hashlib, hmac
 from fastapi import APIRouter, HTTPException, Request, Query
 from typing import Optional
+from app.services.episode_store import EpisodeStore
 from app.models import StreamInfo
 
 # setup the logger
@@ -22,8 +23,8 @@ logger = logging.getLogger(__name__)
 # setup the router
 router = APIRouter()
 
-# hold the upstream episode mappings
-episode_mappings = {}
+# initialize persistent episode storage
+episode_store = EpisodeStore()
 
 """
 Build a stable category ID
@@ -313,6 +314,8 @@ async def get_series_info(restreamer, series_id: str):
             data = await source.fetch_series_info(str(stream.stream_id))
 
             if data.get('episodes'):
+                # hold the episode mappings for batch storage
+                mappings = []
 
                 # normalize the season collection
                 seasons = data['episodes']
@@ -342,16 +345,20 @@ async def get_series_info(restreamer, series_id: str):
                         )
 
                         # retain the original provider information
-                        episode_mappings[episode_id] = {
-                            'source_id': stream.source_id,
-                            'series_id': str(stream.stream_id),
-                            'episode_id': original_id,
-                            'extension': episode.get('container_extension') or 'mkv'
-                        }
+                        mappings.append((
+                            episode_id,
+                            stream.source_id,
+                            str(stream.stream_id),
+                            original_id,
+                            episode.get('container_extension') or 'mkv'
+                        ))
 
                         # expose our identifier without upstream credentials
                         episode['id'] = episode_id
                         episode['direct_source'] = ''
+
+                # persist the episode mappings
+                episode_store.save(mappings)
 
                 return data
 
