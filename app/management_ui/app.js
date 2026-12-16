@@ -467,7 +467,7 @@ const screens = {
         session.username = values.get('username').trim();
         await go('Account');
         message('Account updated');
-    }))
+    }), true)
 };
 
 async function go(name) {
