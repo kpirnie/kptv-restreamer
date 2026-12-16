@@ -216,7 +216,7 @@ def create_management_app(
         if not data.username.strip() or (data.new_password and not password_valid(data.new_password)):
             raise HTTPException(422, "Enter a username and check the new password length")
         now = int(time.time())
-        with store.transaction(write=False) as connection:
+        with store.transaction() as connection:
             session(connection, request, write=True)
             admin = connection.execute("SELECT * FROM administrator").fetchone()
             allowed = allow_attempt(connection, now)
