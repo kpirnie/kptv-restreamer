@@ -40,6 +40,7 @@ class StreamAggregator:
         self.filter = stream_filter
         self.grouped_streams: Dict[str, List[StreamInfo]] = {}
         self.stream_variants: Dict[str, StreamInfo] = {}
+        self.xtream_variants: Dict[str, str] = {}
         self._lock = asyncio.Lock()
 
     """
@@ -93,6 +94,7 @@ class StreamAggregator:
             # clear the initial groupings
             self.grouped_streams.clear()
             self.stream_variants.clear()
+            self.xtream_variants.clear()
             seen_pairs = set()
             
             # for each source we have, in provider order
@@ -126,6 +128,21 @@ class StreamAggregator:
 
                         # append the stream to the group
                         self.grouped_streams[name].append(stream)
+
+            # assign numeric Xtream ids in a fixed order so collisions resolve consistently
+            numeric_ids: Dict[str, str] = {}
+            used_ids = set()
+            max_id = 2**31 - 1
+            for variant_id in sorted(self.stream_variants):
+                digest = variant_id.removeprefix('variant-')
+                numeric_id = int(digest[:8], 16) % max_id + 1
+                while numeric_id in used_ids:
+                    numeric_id = numeric_id % max_id + 1
+                used_ids.add(numeric_id)
+                numeric_ids[variant_id] = str(numeric_id)
+
+            # keep the listings in provider order
+            self.xtream_variants = {numeric_ids[variant_id]: variant_id for variant_id in self.stream_variants}
             
             # logging
             logger.info(f"Grouped {len(self.grouped_streams)} unique streams")

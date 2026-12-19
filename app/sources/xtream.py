@@ -15,6 +15,8 @@ import logging
 from typing import List, Dict, Any
 from urllib.parse import urlencode
 
+from aiohttp import ClientResponse
+
 from app.models import StreamInfo
 from app.sources.base import StreamSource
 
@@ -158,6 +160,50 @@ class XtreamSource(StreamSource):
         return {}
 
     """
+    Log the shape of an unexpected Xtream catalog response
+
+    @param catalog: str Catalog name for the warning
+    @param action: str Requested Xtream API action
+    @param resp: ClientResponse HTTP response
+    @param data: Any Decoded JSON response
+    """
+    def _log_unexpected_catalog(self, catalog: str, action: str, resp: ClientResponse, data: Any) -> None:
+
+        # only log known field names and the types of their values
+        shape = type(data).__name__
+        if isinstance(data, dict):
+            known_fields = (
+                'data', 'results', 'items', 'streams', 'live_streams', 'vod_streams',
+                'series', 'user_info', 'server_info', 'auth', 'status', 'error',
+                'message', 'detail', 'stream_id', 'series_id', 'name',
+            )
+            fields = [f"{key}={type(data[key]).__name__}" for key in known_fields if key in data]
+            numeric_keys = sum(key.isascii() and key.isdecimal() for key in data)
+            shape = f"dict with {len(data)} keys ({numeric_keys} numeric), known fields: {', '.join(fields) or 'none'}"
+
+            # this may be an account response, so only log recognized auth and account states
+            user_info = data.get('user_info')
+            if isinstance(user_info, dict):
+                auth = str(user_info.get('auth', '')).lower()
+                if auth in ('0', 'false'):
+                    shape += ', auth=denied'
+                elif auth in ('1', 'true'):
+                    shape += ', auth=accepted'
+                else:
+                    shape += ', auth=unknown'
+
+                status = str(user_info.get('status', '')).lower()
+                if status in ('active', 'expired', 'disabled', 'banned', 'inactive'):
+                    shape += f", account status={status}"
+
+        # check the final action without logging the url or query values
+        action_preserved = resp.url.query.get('action') == action
+        logger.warning(
+            f"Unexpected {catalog} response format from {self.config.name}: HTTP {resp.status}, "
+            f"{shape}, redirects={len(resp.history)}, action preserved={action_preserved}"
+        )
+
+    """
     Fetch live streams from Xtream API
     
     Retrieves all available live TV channels from the provider.
@@ -194,7 +240,7 @@ class XtreamSource(StreamSource):
 
                     # validate response is a list
                     if not isinstance(data, list):
-                        logger.warning(f"Unexpected live streams response format from {self.config.name}: {type(data)}")
+                        self._log_unexpected_catalog('live streams', params['action'], resp, data)
                         return []
 
                     # for each stream item in the response
@@ -273,7 +319,7 @@ class XtreamSource(StreamSource):
 
                     # validate response is a list
                     if not isinstance(data, list):
-                        logger.warning(f"Unexpected VOD streams response format from {self.config.name}: {type(data)}")
+                        self._log_unexpected_catalog('VOD streams', params['action'], resp, data)
                         return []
 
                     # loop the streams in the response
@@ -394,7 +440,7 @@ class XtreamSource(StreamSource):
 
                     # validate response is a list
                     if not isinstance(data, list):
-                        logger.warning(f"Unexpected series response format from {self.config.name}: {type(data)}")
+                        self._log_unexpected_catalog('series', params['action'], resp, data)
                         return []
 
                     # loop the streams in the response
