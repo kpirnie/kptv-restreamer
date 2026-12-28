@@ -93,7 +93,7 @@ class StreamRestreamer:
         self.stream_cache.start()
 
         # setup the EPG cache
-        self.epg_cache = EPGCache(self.session)
+        self.epg_cache = EPGCache(self.session, self.connection_manager)
         
         # setup the stream service
         self.stream_service = StreamService(
@@ -201,7 +201,7 @@ class StreamRestreamer:
         epg_sources = []
         for source in self.aggregator.sources.values():
             if source.config.enabled and getattr(source.config, 'epg_url', None):
-                epg_sources.append(source.config.epg_url)
+                epg_sources.append((source.config.name, source.config.epg_url))
 
         self.epg_cache.set_sources(epg_sources)
     

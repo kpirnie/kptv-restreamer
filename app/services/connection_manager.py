@@ -62,7 +62,7 @@ class ConnectionManager:
         
         # setup the current source and limits
         current_source = self.source_connections.get(source_id, 0)
-        source_limit = self.source_limits.get(source_id, 5)
+        source_limit = self.source_limits.get(source_id, 0)
         
         # return if we're under those
         return current_source < source_limit
