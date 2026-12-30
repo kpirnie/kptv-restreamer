@@ -32,10 +32,12 @@ class EPGCache:
     @param session: aiohttp.ClientSession HTTP session for fetching EPG data
     @param ttl_seconds: int Cache time-to-live in seconds (default 14400 = 4 hours)
     """
-    def __init__(self, session, ttl_seconds: int = 14400):
+    def __init__(self, session, connection_manager, ttl_seconds: int = 14400):
 
         # setup the internals
         self.session = session
+        self.connection_manager = connection_manager
+        self._capacity_blocked = False
         self.ttl_seconds = ttl_seconds
         self._cached_data: Optional[str] = None
         self._cached_at: float = 0
@@ -68,7 +70,9 @@ class EPGCache:
         if self._cached_data is None:
             return False
 
-        return (time.time() - self._cached_at) < self.ttl_seconds
+        # retry sooner if a provider was at its connection limit
+        ttl = min(self.ttl_seconds, 60) if self._capacity_blocked else self.ttl_seconds
+        return (time.time() - self._cached_at) < ttl
 
     """
     Get EPG data, fetching from source if cache is expired
@@ -132,6 +136,8 @@ class EPGCache:
     @return str: XMLTV formatted EPG data
     """
     async def _fetch_epg(self) -> str:
+        # reset the provider capacity state for this fetch
+        self._capacity_blocked = False
 
         # if we have no sources, return empty
         if not self._epg_sources:
@@ -162,7 +168,7 @@ class EPGCache:
         results = []
 
         # fetch all sources concurrently
-        tasks = [self._fetch_single_source(url) for url in self._epg_sources]
+        tasks = [self._fetch_single_source(source_id, url) for source_id, url in self._epg_sources]
         fetched = await asyncio.gather(*tasks, return_exceptions=True)
 
         # collect successful results
@@ -180,7 +186,13 @@ class EPGCache:
     @param source_url: str URL to fetch EPG data from
     @return str: Raw XMLTV string or empty string on failure
     """
-    async def _fetch_single_source(self, source_url: str) -> str:
+    async def _fetch_single_source(self, source_id: str, source_url: str) -> str:
+
+        # make sure the provider has an available connection
+        if not await self.connection_manager.acquire_connection(source_id):
+            self._capacity_blocked = True
+            logger.debug(f"Cannot fetch EPG from {source_id}: connection limit reached")
+            return ""
 
         try:
             async with self.session.get(source_url) as resp:
@@ -191,6 +203,10 @@ class EPGCache:
 
         except Exception as e:
             logger.error(f"Failed to fetch EPG: {type(e).__name__}")
+
+        finally:
+            # release the provider connection
+            await self.connection_manager.release_connection(source_id)
 
         return ""
 
