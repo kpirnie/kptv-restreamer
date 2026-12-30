@@ -332,7 +332,7 @@ def create_management_app(
             row = connection.execute("SELECT * FROM configuration").fetchone()
         raw = yaml.safe_load(row["payload"])
         # expose only supported fields and leave credential-bearing values write-only
-        fields = ("bind_host", "bind_port", "user_agent", "log_level",
+        fields = ("bind_host", "bind_port", "public_url", "user_agent", "log_level",
                   "max_total_connections", "filters")
         config = parse_config(raw)
         values = asdict(config)

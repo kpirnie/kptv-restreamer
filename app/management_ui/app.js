@@ -336,20 +336,24 @@ async function configuration(target, section) {
                 bind_host: values.get('bind_host'),
                 bind_port: Number(values.get('bind_port')),
                 max_total_connections: Number(values.get('max_total_connections')),
+                public_url: values.get('public_url'),
                 user_agent: values.get('user_agent'),
                 log_level: values.get('log_level'),
                 filters: {}
             };
-            if (values.get('public_url')) changes.public_url = values.get('public_url');
-            for (const key of Object.keys(settings.filters)) changes.filters[key] = lines(values.get(key));
+            for (const [key, patterns] of Object.entries(settings.filters)) {
+                const value = values.get(key);
+                changes.filters[key] = value === patterns.join('\n') ? patterns : value.split('\n').filter(Boolean);
+            }
             await save(changes);
+            settings.filters = changes.filters;
         });
         for (const [key, label, type] of [
             ['bind_host', 'Bind host', 'text'], ['bind_port', 'Bind port', 'number'],
-            ['public_url', 'Replace public URL', 'url'], ['user_agent', 'Upstream user agent', 'text'],
+            ['public_url', 'Public URL', 'url'], ['user_agent', 'Upstream user agent', 'text'],
             ['max_total_connections', 'Maximum simultaneous clients and upstream connections', 'number'],
             ['log_level', 'Log level', 'text']
-        ]) field(node, label, key, settings[key], {type, required: key !== 'public_url'});
+        ]) field(node, label, key, settings[key], {type, required: true});
         for (const [key, patterns] of Object.entries(settings.filters)) {
             field(node, key.replaceAll('_', ' '), key, patterns.join('\n'), {multiline: true});
         }
@@ -454,10 +458,6 @@ async function configuration(target, section) {
         name.focus();
     }
     render();
-}
-
-function lines(value) {
-    return value.split('\n').map(line => line.trim()).filter(Boolean);
 }
 
 async function clients(target) {
