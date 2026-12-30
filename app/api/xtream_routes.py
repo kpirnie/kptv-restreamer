@@ -157,7 +157,8 @@ async def get_live_streams(restreamer):
     """Get all live streams in Xtream format"""
     streams = []
     
-    for xtream_stream_id, primary_stream in restreamer.aggregator.stream_variants.items():
+    for xtream_stream_id, variant_id in restreamer.aggregator.xtream_variants.items():
+        primary_stream = restreamer.aggregator.stream_variants[variant_id]
         name = primary_stream.name
 
         # Use the display_name from the stream (already has prefix/suffix applied)
@@ -168,7 +169,7 @@ async def get_live_streams(restreamer):
                 "num": len(streams) + 1,
                 "name": display_name,
                 "stream_type": "live",
-                "stream_id": xtream_stream_id,
+                "stream_id": int(xtream_stream_id),
                 "stream_icon": primary_stream.logo or "",
                 "epg_channel_id": primary_stream.epg_channel_id or "",
                 "added": "0",
@@ -198,7 +199,8 @@ async def get_vod_streams(restreamer):
     """Get all VOD streams in Xtream format"""
     streams = []
     
-    for xtream_stream_id, primary_stream in restreamer.aggregator.stream_variants.items():
+    for xtream_stream_id, variant_id in restreamer.aggregator.xtream_variants.items():
+        primary_stream = restreamer.aggregator.stream_variants[variant_id]
         name = primary_stream.name
 
         # Use the display_name from the stream (already has prefix/suffix applied)
@@ -209,7 +211,7 @@ async def get_vod_streams(restreamer):
                 "num": len(streams) + 1,
                 "name": display_name,
                 "stream_type": "movie",
-                "stream_id": xtream_stream_id,
+                "stream_id": int(xtream_stream_id),
                 "stream_icon": primary_stream.logo or "",
                 "rating": "0",
                 "rating_5based": 0,
@@ -236,7 +238,8 @@ async def get_series(restreamer):
     """Get all series in Xtream format"""
     series = []
     
-    for xtream_stream_id, primary_stream in restreamer.aggregator.stream_variants.items():
+    for xtream_stream_id, variant_id in restreamer.aggregator.xtream_variants.items():
+        primary_stream = restreamer.aggregator.stream_variants[variant_id]
         name = primary_stream.name
         
         if get_stream_type(primary_stream) == "series":
@@ -251,7 +254,7 @@ async def get_series(restreamer):
             series.append({
                 "num": len(series) + 1,
                 "name": display_name,
-                "series_id": xtream_stream_id,
+                "series_id": int(xtream_stream_id),
                 "cover": primary_stream.logo or "",
                 "plot": "",
                 "cast": "",
@@ -294,7 +297,8 @@ Get series information from an upstream Xtream provider
 async def get_series_info(restreamer, series_id: str):
 
     # resolve the requested series variant
-    variant = restreamer.aggregator.stream_variants.get(series_id)
+    variant_id = restreamer.aggregator.xtream_variants.get(series_id, series_id)
+    variant = restreamer.aggregator.stream_variants.get(variant_id)
 
     if variant is None or get_stream_type(variant) != "series":
         raise HTTPException(status_code=404, detail="Series not found")
@@ -473,7 +477,8 @@ def get_user_info(restreamer, username: str | None = None):
             "active_cons": "0",
             "created_at": "0",
             "max_connections": str(restreamer.config.max_total_connections),
-            "allowed_output_formats": ["ts", "m3u8", "mp4"]
+            # the live route forwards transport stream data without generating HLS playlists
+            "allowed_output_formats": ["ts"]
         },
         "server_info": {
             "url": restreamer.config.public_url,
@@ -655,9 +660,10 @@ Helper function to map Xtream stream IDs back to internal IDs
 """
 async def find_internal_stream_id(restreamer, xtream_id: str, stream_type: str) -> Optional[str]:
     """Map Xtream stream ID to internal stream ID"""
-    variant = restreamer.aggregator.stream_variants.get(xtream_id)
+    variant_id = restreamer.aggregator.xtream_variants.get(xtream_id, xtream_id)
+    variant = restreamer.aggregator.stream_variants.get(variant_id)
     if variant is not None:
-        return xtream_id if get_stream_type(variant) == stream_type else None
+        return variant_id if get_stream_type(variant) == stream_type else None
 
     grouped_streams = restreamer.aggregator.get_grouped_streams()
     
