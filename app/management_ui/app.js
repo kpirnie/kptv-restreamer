@@ -94,8 +94,8 @@ function field(formNode, label, name, value = '', options = {}) {
     return input;
 }
 
-function showSensitive(node) {
-    const toggle = field(node, 'Show saved credentials and URLs', 'show_sensitive', false, {type: 'checkbox'});
+function showSensitive(node, label) {
+    const toggle = field(node, label, 'show_sensitive', false, {type: 'checkbox'});
     toggle.addEventListener('change', () => {
         for (const input of node.querySelectorAll('[data-sensitive]')) {
             input.type = toggle.checked ? 'text' : 'password';
@@ -274,15 +274,15 @@ async function configuration(target, section) {
     if (section === 'Xtream Users') {
         const node = form(target, async values => {
             const auth = {enabled: values.has('enabled'), primary_enabled: values.has('primary_enabled'),
-                          username: values.get('username')};
-            if (values.get('password')) auth.password = values.get('password');
+                          username: values.get('username'), password: values.get('password')};
             await save({xtream_auth: auth});
-            node.elements.password.value = '';
         });
         field(node, 'Require Xtream credentials', 'enabled', settings.xtream_auth.enabled, {type: 'checkbox'});
         field(node, 'Enable primary account', 'primary_enabled', settings.xtream_auth.primary_enabled, {type: 'checkbox'});
-        field(node, 'Primary Xtream username', 'username', settings.xtream_auth.username, {required: true});
-        field(node, 'New primary password (optional)', 'password', '', {type: 'password', autocomplete: 'new-password'});
+        field(node, 'Primary Xtream username', 'username', settings.xtream_auth.username);
+        field(node, 'Primary Xtream password', 'password', settings.xtream_auth.password,
+            {type: 'password', autocomplete: 'off', sensitive: true});
+        showSensitive(node, 'Show Xtream password');
 
         let users = settings.xtream_auth.additional_users;
         const list = element('div');
@@ -291,12 +291,13 @@ async function configuration(target, section) {
 
         function renderUsers() {
             list.replaceChildren();
-            table(list, ['Additional account', 'Actions'], users.map(username => {
+            table(list, ['Additional account', 'Actions'], Object.keys(users).sort().map(username => {
                 const actions = element('div', '', 'row');
-                actions.append(button('Change password', () => editUser(username)), button('Delete', async () => {
+                actions.append(button('Edit', () => editUser(username)), button('Delete', async () => {
                     if (!window.confirm('Delete ' + username + '?')) return;
-                    const next = users.filter(item => item !== username);
-                    await save({xtream_auth: {additional_users: Object.fromEntries(next.map(item => [item, null]))}});
+                    const next = {...users};
+                    delete next[username];
+                    await save({xtream_auth: {additional_users: next}});
                     users = next;
                     editor.replaceChildren();
                     renderUsers();
@@ -305,20 +306,24 @@ async function configuration(target, section) {
             }), 'No additional Xtream accounts');
         }
 
-        function editUser(username = '') {
+        function editUser(username) {
             editor.replaceChildren();
             const node = form(editor, async values => {
-                const name = values.get('username').trim();
-                if (!username && users.includes(name)) throw new Error('That Xtream username already exists');
-                const updated = Object.fromEntries([...users.map(item => [item, null]), [name, values.get('password')]]);
+                const name = values.get('username');
+                if (name !== username && Object.hasOwn(users, name)) throw new Error('That Xtream username already exists');
+                const updated = Object.fromEntries([
+                    ...Object.entries(users).filter(([account]) => account !== username),
+                    [name, values.get('password')]
+                ]);
                 await save({xtream_auth: {additional_users: updated}});
-                users = Object.keys(updated).sort();
+                users = updated;
                 editor.replaceChildren();
                 renderUsers();
             });
             const name = field(node, 'Xtream username', 'username', username, {required: true});
-            name.readOnly = Boolean(username);
-            field(node, 'Xtream password', 'password', '', {required: true, type: 'password', autocomplete: 'new-password'});
+            field(node, 'Xtream password', 'password', username === undefined ? '' : users[username],
+                {required: true, type: 'password', autocomplete: 'off', sensitive: true});
+            showSensitive(node, 'Show Xtream password');
             name.focus();
         }
 
@@ -440,7 +445,7 @@ async function configuration(target, section) {
         const addUrl = button('Add URL', () => urlField().focus());
         urls.append(addUrl);
         node.insertBefore(urls, node.lastElementChild);
-        const show = showSensitive(node);
+        const show = showSensitive(node, 'Show source credentials and URLs');
         function urlField(value = '') {
             return field(urls, 'Upstream URL', 'urls', value,
                 {type: show.checked ? 'text' : 'password', autocomplete: 'off', sensitive: true});

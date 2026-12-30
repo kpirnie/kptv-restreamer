@@ -137,6 +137,12 @@ check TCP reachability of the configured primary host. Keep the existing
 listener and shared upstream connection pool running until a restart applies
 pending bind and pool changes. CLI bind overrides still take precedence.
 
+Source and Xtream account editors load saved values in the authenticated
+management session. Source URLs, upstream credentials and Xtream passwords
+are masked until you select the option to show them. Source URLs follow the
+shown order, with the first URL used as the primary. Clear an optional source
+field to remove its value, or clear an upstream URL to remove it from the list.
+
 Dashboard metrics cover the running process and streamed payload delivered to
 clients. Resident memory is available on Linux. The log view retains up to 250
 recent operational events in memory, using redacted descriptions. A client

@@ -331,15 +331,13 @@ def create_management_app(
             session(connection, request)
             row = connection.execute("SELECT * FROM configuration").fetchone()
         raw = yaml.safe_load(row["payload"])
-        # expose only supported fields and leave credential-bearing values write-only
+        # expose editable settings only after checking the administrator session
         fields = ("bind_host", "bind_port", "public_url", "user_agent", "log_level",
                   "max_total_connections", "filters")
         config = parse_config(raw)
         values = asdict(config)
         settings = {key: values[key] for key in fields}
-        settings["xtream_auth"] = {key: values["xtream_auth"][key]
-                                   for key in ("enabled", "primary_enabled", "username")}
-        settings["xtream_auth"]["additional_users"] = sorted(config.xtream_auth.additional_users)
+        settings["xtream_auth"] = values["xtream_auth"]
         settings["sources"] = [
             {key: value for key, value in source.items()
              if key not in {"url", "exp_date"}}
