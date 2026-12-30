@@ -10,6 +10,7 @@ const menu = document.querySelector('#menu');
 let session = {};
 let screen = 0;
 let poll = null;
+let sourceOperationPending = false;
 
 function element(tag, text = '', className = '') {
     const node = document.createElement(tag);
@@ -361,9 +362,17 @@ async function configuration(target, section) {
     function render() {
         list.replaceChildren();
         table(list, ['Source', 'Type', 'Enabled', 'Actions'], settings.sources.map(source => {
+            const controls = element('div');
             const actions = element('div', '', 'row');
-            actions.append(button('Edit', () => edit(source)), button('Test', () => operate(source, 'test')),
-                button('Refresh', () => operate(source, 'refresh')), button('Delete', async () => {
+            const result = element('p');
+            result.setAttribute('role', 'status');
+            const test = button('Test', () => operate(source, 'test', result));
+            const refresh = button('Refresh', () => operate(source, 'refresh', result));
+            for (const control of [test, refresh]) {
+                control.dataset.sourceOperation = '';
+                control.disabled = sourceOperationPending;
+            }
+            actions.append(button('Edit', () => edit(source)), test, refresh, button('Delete', async () => {
                     if (!window.confirm('Delete ' + source.name + '?')) return;
                     const next = settings.sources.filter(item => item !== source);
                     await save({sources: next});
@@ -371,12 +380,26 @@ async function configuration(target, section) {
                     editor.replaceChildren();
                     render();
                 }));
-            return [source.name, source.type, source.enabled ? 'Yes' : 'No', actions];
+            controls.append(actions, result);
+            return [source.name, source.type, source.enabled ? 'Yes' : 'No', controls];
         }), 'No sources configured');
     }
-    async function operate(source, action) {
-        const data = await api('sources/' + action + '?' + new URLSearchParams({name: source.name}), 'POST');
-        message(data.message);
+    async function operate(source, action, result) {
+        if (sourceOperationPending) return;
+        sourceOperationPending = true;
+        for (const control of document.querySelectorAll('[data-source-operation]')) control.disabled = true;
+        result.classList.remove('error');
+        result.textContent = action === 'test' ? 'Testing connection…' : 'Refreshing source…';
+        try {
+            const data = await api('sources/' + action + '?' + new URLSearchParams({name: source.name}), 'POST');
+            result.textContent = data.message;
+        } catch (error) {
+            result.classList.add('error');
+            result.textContent = error.message;
+        } finally {
+            sourceOperationPending = false;
+            for (const control of document.querySelectorAll('[data-source-operation]')) control.disabled = false;
+        }
     }
 
     function edit(source) {
