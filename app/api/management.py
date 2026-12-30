@@ -15,11 +15,13 @@ import asyncio
 import hashlib
 import hmac
 import logging
+import os
 from dataclasses import asdict
 import secrets
 import sqlite3
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -34,7 +36,7 @@ from app.services import StreamFilter
 from app.sources import M3USource, XtreamSource
 from app.management_auth import (allow_attempt, check_password, digest, password_hash,
                                  password_valid, totp_step)
-from app.management_config import normalize
+from app.management_config import normalize, web_url
 from app.management_monitor import OperationalLogs, ProcessMetrics
 from app.management_store import ManagementStore
 
@@ -78,12 +80,26 @@ def create_management_app(
     source_action = asyncio.Lock()
     metrics = ProcessMetrics()
 
+    # allow an explicit HTTPS origin for a proxy that preserves the public host
+    proxy_origin = os.environ.get("KPTV_MANAGEMENT_ORIGIN", "")
+    proxy_host = ""
+    if proxy_origin:
+        if not web_url(proxy_origin):
+            raise ValueError("KPTV_MANAGEMENT_ORIGIN must be an HTTPS origin")
+        parsed = urlsplit(proxy_origin)
+        if (parsed.scheme != "https" or parsed.username is not None
+                or proxy_origin != f"https://{parsed.netloc}"):
+            raise ValueError("KPTV_MANAGEMENT_ORIGIN must be an HTTPS origin")
+        proxy_host = parsed.netloc
+
     @app.middleware("http")
     async def protect_requests(request: Request, call_next) -> Response:
 
         # deny cross-origin reads even though the outer streaming app allows CORS
         origin = request.headers.get("origin")
-        expected = f"{request.url.scheme}://{request.headers.get('host', '')}"
+        host = request.headers.get("host", "")
+        expected = proxy_origin if proxy_host and host == proxy_host else f"{request.url.scheme}://{host}"
+        request.state.secure_session = expected.startswith("https://")
         if origin is not None and origin != expected:
             return Response(status_code=403)
         if request.method not in {"GET", "HEAD"}:
@@ -134,7 +150,7 @@ def create_management_app(
                            (digest(token), csrf, now + SESSION_SECONDS))
         response.set_cookie(COOKIE, token, path=request.scope["root_path"] + "/",
                             max_age=SESSION_SECONDS, httponly=True, samesite="strict",
-                            secure=request.url.scheme == "https")
+                            secure=request.state.secure_session)
         return {"csrf": csrf}
 
     @app.get("/")
@@ -207,7 +223,7 @@ def create_management_app(
             row = session(connection, request, write=True)
             connection.execute("DELETE FROM sessions WHERE token_hash = ?", (row["token_hash"],))
         response.delete_cookie(COOKIE, path=request.scope["root_path"] + "/",
-                               secure=request.url.scheme == "https", httponly=True, samesite="strict")
+                               secure=request.state.secure_session, httponly=True, samesite="strict")
         return {}
 
     @app.post("/api/account")

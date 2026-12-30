@@ -100,6 +100,14 @@ public Host header and set the forwarded scheme. Configure Uvicorn's
 `FORWARDED_ALLOW_IPS` to trust the proxy's address only. The client list uses
 the peer address reported by Uvicorn under that configuration.
 
+If TLS terminates at the proxy and Uvicorn cannot use its forwarded scheme,
+set `KPTV_MANAGEMENT_ORIGIN` to the exact browser-facing HTTPS origin, for
+example `https://manage.example.com` (no trailing slash or path). Preserve that
+public Host header, including any non-default port. Use a dedicated hostname for
+the HTTPS proxy and connect directly using the IP and port. This setting
+enables Secure management cookies for the configured origin and does not
+change which forwarded headers Uvicorn trusts.
+
 ### Recover administrator access
 
 Run `--admin reset-password` on the same local command in an interactive
