@@ -64,16 +64,28 @@ def normalize(current: dict, edits: dict) -> tuple[dict, AppConfig]:
         before = {source["name"]: source for source in current.get("sources", [])}
         raw["sources"] = []
         editable = SourceConfig.__dataclass_fields__.keys() - {"exp_date"}
+        used = set()
         for source in edits["sources"]:
-            require(isinstance(source, dict) and not source.keys() - editable,
+            require(isinstance(source, dict) and not source.keys() - (editable | {"original_name"}),
                     "Invalid source fields")
             name = source.get("name")
             require(isinstance(name, str) and bool(name.strip()), "Every source needs a name")
-            prior = before.get(name, {}).copy()
-            if "url" in source or "urls" in source:
+            original = source.get("original_name", name)
+            require(isinstance(original, str) and
+                    ("original_name" not in source or original in before), "Unknown original source")
+            require(original == name or name not in before, "Source names must be unique")
+            require(original not in used, "Source names must be unique")
+            used.add(original)
+            prior = before.get(original, {}).copy()
+            changes = {key: value for key, value in source.items() if key != "original_name"}
+            # keep the legacy URL layout when the full URL list is unchanged
+            previous_urls = ([prior["url"]] if prior.get("url") else []) + list(prior.get("urls") or [])
+            if "url" not in changes and changes.get("urls") == previous_urls:
+                changes.pop("urls")
+            if "url" in changes or "urls" in changes:
                 prior.pop("url", None)
                 prior.pop("urls", None)
-            raw["sources"].append({**prior, **source})
+            raw["sources"].append({**prior, **changes})
 
     # verify raw forms before passing them through the existing YAML parser
     require(isinstance(raw.get("sources", []), list), "Sources must be a list")

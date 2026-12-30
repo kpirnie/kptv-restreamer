@@ -188,7 +188,7 @@ class StreamService:
         def get_source_availability(stream):
             source_id = stream.source_id
             return self.connection_manager.source_limits.get(source_id, 5) - \
-                   self.connection_manager.source_connections.get(source_id, 0)
+                   self.connection_manager.source_connection_count(source_id)
         
         indexed_streams = [(i, stream) for i, stream in enumerate(streams)]
         source_orders = {s.name: s.order for s in self.config.sources}

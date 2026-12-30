@@ -16,7 +16,7 @@ import hashlib
 import hmac
 import logging
 import os
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import secrets
 import sqlite3
 import time
@@ -342,7 +342,7 @@ def create_management_app(
         settings["xtream_auth"]["additional_users"] = sorted(config.xtream_auth.additional_users)
         settings["sources"] = [
             {key: value for key, value in source.items()
-             if key not in {"url", "urls", "username", "password", "epg_url", "exp_date"}}
+             if key not in {"url", "exp_date"}}
             for source in values["sources"]
         ]
         return {"revision": row["revision"], "configuration": settings,
@@ -369,7 +369,8 @@ def create_management_app(
 
         nonlocal active_sources
         before = {source.name: source for source in active_sources}
-        with store.transaction(write=False) as connection:
+        manager = restreamer.connection_manager
+        with store.transaction() as connection:
             session(connection, request, write=True)
             row = connection.execute("SELECT * FROM configuration").fetchone()
             if row["revision"] != data.revision:
@@ -378,14 +379,37 @@ def create_management_app(
                 raw, config = normalize(yaml.safe_load(row["payload"]), data.configuration)
                 stream_filter = StreamFilter(config.filters)
                 sources = {}
+                originals = {item["name"]: item["original_name"]
+                             for item in data.configuration.get("sources", [])
+                             if "original_name" in item}
+                renamed = {}
                 for item in config.sources:
+                    original = originals.get(item.name, item.name)
+                    previous = manager.source_renames.get(original, set())
+                    if original != item.name:
+                        previous = previous | {original}
+                    renamed[item.name] = previous - {item.name}
                     existing = restreamer.aggregator.sources.get(item.name)
                     if existing is not None and before.get(item.name) == item:
                         sources[item.name] = existing
                     else:
                         source_type = XtreamSource if item.type == "xtream" else M3USource
                         sources[item.name] = source_type(deepcopy(item), restreamer.session,
-                                                         restreamer.connection_manager)
+                                                         manager)
+                        old_source = restreamer.aggregator.sources.get(original)
+                        if (original != item.name and old_source is not None
+                                and replace(before[original], name=item.name) == item):
+                            sources[item.name].streams = {
+                                key: replace(stream, source_id=item.name)
+                                for key, stream in old_source.streams.items()
+                            }
+                            sources[item.name].last_refresh = old_source.last_refresh
+                            sources[item.name].config.epg_url = old_source.config.epg_url
+                            sources[item.name].config.exp_date = old_source.config.exp_date
+                # an old name still draining belongs to its existing source
+                if any(name in sources and manager.source_connections.get(name, 0)
+                       for previous in renamed.values() for name in previous):
+                    raise ValueError("A previous source name still has active connections")
             except (TypeError, ValueError) as exc:
                 raise HTTPException(422, str(exc) if isinstance(exc, ValueError) else "Invalid configuration") from None
             connection.execute("UPDATE configuration SET payload = ?, revision = revision + 1",
@@ -395,7 +419,9 @@ def create_management_app(
         restreamer.aggregator.sources = sources
         active_sources = deepcopy(config.sources)
         restreamer.config.sources = deepcopy(config.sources)
-        restreamer.connection_manager.source_limits = {item.name: item.max_connections for item in config.sources}
+        manager.source_renames = {name: {old for old in previous if manager.source_connections.get(old, 0)}
+                                  for name, previous in renamed.items() if previous}
+        manager.source_limits = {item.name: item.max_connections for item in config.sources}
         restreamer._update_epg_sources()
 
         # apply settings that can change without restarting the listener

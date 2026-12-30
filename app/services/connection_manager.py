@@ -33,6 +33,7 @@ class ConnectionManager:
         self.max_total = max_total
         self.source_connections: Dict[str, int] = {}
         self.source_limits: Dict[str, int] = {}
+        self.source_renames: Dict[str, set[str]] = {}
         self.api_locks: Dict[str, asyncio.Lock] = {}
         self.total_connections = 0
         self._lock = asyncio.Lock()
@@ -51,6 +52,14 @@ class ConnectionManager:
         async with self._lock:
             return self._can_acquire_unlocked(source_id)
     
+    def source_connection_count(self, source_id: str) -> int:
+
+        # include slots acquired under previous names until their owners release them
+        return self.source_connections.get(source_id, 0) + sum(
+            self.source_connections.get(name, 0)
+            for name in self.source_renames.get(source_id, ())
+        )
+
     """
     Internal unlocked version of can_acquire check
     Must only be called while holding self._lock.
@@ -61,8 +70,8 @@ class ConnectionManager:
     def _can_acquire_unlocked(self, source_id: str) -> bool:
         
         # setup the current source and limits
-        current_source = self.source_connections.get(source_id, 0)
-        source_limit = self.source_limits.get(source_id, 5)
+        current_source = self.source_connection_count(source_id)
+        source_limit = self.source_limits.get(source_id, 0)
         
         # return if we're under those
         return current_source < source_limit
@@ -196,10 +205,14 @@ class ConnectionManager:
                 "total_connections": self.total_connections,
                 "max_total": self.max_total,
                 "available_total": self.max_total - self.total_connections,
-                "source_connections": self.source_connections.copy(),
+                "source_connections": {
+                    **{name: count for name, count in self.source_connections.items()
+                       if not any(name in prior for prior in self.source_renames.values())},
+                    **{name: self.source_connection_count(name) for name in self.source_renames},
+                },
                 "source_limits": self.source_limits.copy(),
                 "source_availability": {
-                    source: limit - self.source_connections.get(source, 0)
+                    source: limit - self.source_connection_count(source)
                     for source, limit in self.source_limits.items()
                 }
             }

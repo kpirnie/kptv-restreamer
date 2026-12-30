@@ -86,10 +86,21 @@ function field(formNode, label, name, value = '', options = {}) {
     input.value = value ?? '';
     if (options.required) input.required = true;
     if (options.autocomplete) input.autocomplete = options.autocomplete;
+    if (options.sensitive) input.dataset.sensitive = '';
     if (options.type === 'checkbox') input.checked = Boolean(value);
     wrapper.append(input);
     formNode.insertBefore(wrapper, formNode.lastElementChild);
     return input;
+}
+
+function showSensitive(node) {
+    const toggle = field(node, 'Show saved credentials and URLs', 'show_sensitive', false, {type: 'checkbox'});
+    toggle.addEventListener('change', () => {
+        for (const input of node.querySelectorAll('[data-sensitive]')) {
+            input.type = toggle.checked ? 'text' : 'password';
+        }
+    });
+    return toggle;
 }
 
 function table(parent, headers, rows, empty) {
@@ -373,24 +384,23 @@ async function configuration(target, section) {
         const node = form(editor, async values => {
             const edited = {
                 name: values.get('name'), type: values.get('type'), enabled: values.has('enabled'),
+                urls: values.getAll('urls').map(url => url.trim()).filter(Boolean),
                 max_connections: Number(values.get('max_connections')),
                 refresh_interval: Number(values.get('refresh_interval')), order: Number(values.get('order')),
                 stream_name_prefix: values.get('stream_name_prefix'), stream_name_suffix: values.get('stream_name_suffix')
             };
-            const writeOnly = {};
-            if (values.get('urls')) writeOnly.urls = lines(values.get('urls'));
             for (const key of ['username', 'password', 'epg_url']) {
-                if (values.has('clear_' + key)) writeOnly[key] = null;
-                if (values.get(key)) writeOnly[key] = values.get(key);
+                const value = values.get(key);
+                edited[key] = value || (source?.[key] === '' ? '' : null);
             }
             const next = source ? settings.sources.map(item => item === source ? edited : item) : [...settings.sources, edited];
-            await save({sources: next.map(item => item === edited ? {...edited, ...writeOnly} : item)});
-            settings.sources = next;
+            await save({sources: next.map(item => item === edited && source && edited.name !== source.name
+                ? {...edited, original_name: source.name} : item)});
+            settings.sources = (await api('configuration')).configuration.sources;
             editor.replaceChildren();
             render();
         });
         const name = field(node, 'Source name', 'name', source?.name, {required: true});
-        name.readOnly = Boolean(source);
         const type = element('label', 'Source type');
         const typeControl = element('select');
         typeControl.name = 'type';
@@ -398,11 +408,19 @@ async function configuration(target, section) {
         typeControl.value = source?.type || 'm3u';
         type.append(typeControl);
         node.insertBefore(type, node.lastElementChild);
-        field(node, source ? 'Replace upstream URLs (one per line)' : 'Upstream URLs (one per line)', 'urls', '',
-            {multiline: true, required: !source});
+        const urls = element('fieldset');
+        urls.append(element('legend', 'Upstream URLs in fallback order'));
+        const addUrl = button('Add URL', () => urlField().focus());
+        urls.append(addUrl);
+        node.insertBefore(urls, node.lastElementChild);
+        const show = showSensitive(node);
+        function urlField(value = '') {
+            return field(urls, 'Upstream URL', 'urls', value,
+                {type: show.checked ? 'text' : 'password', autocomplete: 'off', sensitive: true});
+        }
+        for (const url of source?.urls ?? ['']) urlField(url);
         for (const [key, label] of [['username', 'Upstream username'], ['password', 'Upstream password'], ['epg_url', 'EPG URL']]) {
-            field(node, label, key, '', {type: 'password', autocomplete: 'off'});
-            if (source) field(node, 'Clear ' + label.toLowerCase(), 'clear_' + key, false, {type: 'checkbox'});
+            field(node, label, key, source?.[key], {type: 'password', autocomplete: 'off', sensitive: true});
         }
         field(node, 'Enabled', 'enabled', source?.enabled ?? true, {type: 'checkbox'});
         field(node, 'Connection limit', 'max_connections', source?.max_connections ?? 5, {type: 'number', required: true});
